@@ -5,6 +5,7 @@ import { money, newIdempotencyKey, parseMoney, qty as fmtQty } from "../format.t
 import { useT } from "../i18n.ts";
 import type { AppContextValue } from "../App.tsx";
 import { printSale, type PrinterSettingsView } from "../print.ts";
+import { useTheme } from "../theme.tsx";
 
 interface CartLine {
   productId: string;
@@ -32,6 +33,13 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
   const [showHeld, setShowHeld] = useState(false);
   const [done, setDone] = useState<{ sale: SaleView; receipt: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const { theme, setPosBusy } = useTheme();
+
+  // Vente en cours (panier, paiement ou ticket affiché) : un nouveau thème attend la fin de la vente.
+  useEffect(() => {
+    setPosBusy(cart.length > 0 || paying || !!done);
+  }, [cart.length, paying, done, setPosBusy]);
+  useEffect(() => () => setPosBusy(false), [setPosBusy]);
 
   const loadFavorites = useCallback(() => get<ProductView[]>("/catalog/favorites").then(setFavorites).catch(() => undefined), []);
   const loadHeld = useCallback(() => get<typeof held>("/sales/held").then(setHeld).catch(() => undefined), []);
@@ -190,7 +198,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
   const shown = query.trim() ? results : favorites;
 
   return (
-    <div className="pos">
+    <div className={`pos${theme.layout.cartSide === "left" ? " cart-left" : ""}`}>
       <section className="pos-left">
         <input
           ref={searchRef}
@@ -220,8 +228,12 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
           {shown.map((p) => (
             <button key={p.id} className="tile" onClick={() => addProduct(p)}>
               <span className="name">{p.name}</span>
-              <span className="price">{money(p.priceMinor, ctx.currency)}</span>
-              {p.trackStock && p.stockMilli !== null && <span className="stock">{t("stock")} : {fmtQty(p.stockMilli)} {p.unit}</span>}
+              <span className="foot">
+                <span className="price">{money(p.priceMinor, ctx.currency)}</span>
+                {theme.layout.showStockOnTiles && p.trackStock && p.stockMilli !== null && (
+                  <span className={`stock${p.stockMilli <= 0 ? " badge warn" : ""}`}>{fmtQty(p.stockMilli)} {p.unit}</span>
+                )}
+              </span>
             </button>
           ))}
           {shown.length === 0 && <div className="muted">Aucun article. Ajoutez des favoris dans le catalogue.</div>}

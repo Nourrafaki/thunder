@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { describeError, get, post, setToken, type PublicActor } from "../api.ts";
 import { useT } from "../i18n.ts";
+import { useTheme } from "../theme.tsx";
 import type { Installation } from "../App.tsx";
 
 export function Login({ installation, onLogin }: { installation: Installation; onLogin: (a: PublicActor) => void }) {
   const { t } = useT();
+  const { theme } = useTheme();
   const [accounts, setAccounts] = useState<{ username: string; displayName: string }[]>([]);
   const [username, setUsername] = useState("");
   const [pin, setPin] = useState("");
@@ -47,30 +49,44 @@ export function Login({ installation, onLogin }: { installation: Installation; o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username, pin]);
 
+  const brandName = theme.brand.displayName || installation.tenantName || "Thunder";
   return (
     <div className="login">
       <div className="card">
-        <div>
-          <h1>⚡ {installation.tenantName}</h1>
-          <p className="muted">{installation.branchName} · {installation.terminalName}</p>
-          <p>{t("welcome")}</p>
+        <div className="stack">
+          <div className="brand-block">
+            {theme.brand.logoDataUrl ? (
+              <img src={theme.brand.logoDataUrl} alt={brandName} />
+            ) : (
+              <span className="avatar" style={{ width: 52, height: 52, borderRadius: 14, background: "var(--primary)", color: "var(--primary-text)", fontSize: "1.4em" }}>
+                {brandName.slice(0, 1).toUpperCase()}
+              </span>
+            )}
+            <div>
+              <h1 style={{ margin: 0 }}>{brandName}</h1>
+              <div className="muted">{installation.branchName} · {installation.terminalName}</div>
+            </div>
+          </div>
+          <p className="muted" style={{ margin: 0 }}>{t("welcome")}</p>
           <div className="accounts">
             {accounts.map((a) => (
               <button key={a.username} className={username === a.username ? "active big" : "big"} onClick={() => setUsername(a.username)}>
-                {a.displayName} <span className="muted">({a.username})</span>
+                <span className="avatar">{a.displayName.slice(0, 1).toUpperCase()}</span>
+                <span>{a.displayName}</span>
+                <span className="muted small" style={{ marginInlineStart: "auto" }}>{a.username}</span>
               </button>
             ))}
           </div>
         </div>
-        <div>
-          <h2>{t("pin")}</h2>
-          {error && <div className="alert error">{error}</div>}
-          <div className="pin-display">{"●".repeat(pin.length)}</div>
+        <div className="stack" style={{ alignItems: "center" }}>
+          <h2 style={{ alignSelf: "stretch", textAlign: "center" }}>{t("pin")}</h2>
+          {error && <div className="alert error" style={{ alignSelf: "stretch" }}>{error}</div>}
+          <div className="pin-display" aria-live="polite">{pin.length ? "●".repeat(pin.length) : <span className="muted" style={{ letterSpacing: 0, fontSize: "0.5em" }}>Saisir le code</span>}</div>
           <div className="pinpad">
             {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
               <button key={d} onClick={() => setPin((p) => p + d)}>{d}</button>
             ))}
-            <button onClick={() => setPin((p) => p.slice(0, -1))}>⌫</button>
+            <button aria-label="Effacer" onClick={() => setPin((p) => p.slice(0, -1))}>⌫</button>
             <button onClick={() => setPin((p) => p + "0")}>0</button>
             <button className="primary" disabled={busy || !username || pin.length < 4} onClick={() => void submit()}>{t("enter")}</button>
           </div>

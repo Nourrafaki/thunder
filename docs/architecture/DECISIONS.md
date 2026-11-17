@@ -71,6 +71,19 @@ gardent qu'une référence (`logoRef`) pour ne pas dupliquer ~15 Ko par vente. T
 par ligne, 6 lignes, variables `{{number}}`, `{{date}}`, `{{terminal}}` seulement ; balises et caractères de contrôle
 (dont ESC) refusés. Numéro, date, caisse, lignes, total, taxes, paiements et rendu ne sont pas désactivables.
 
+## D12 — Thème : choix contrôlés, couleurs dérivées et vérifiées
+
+Le gérant ne saisit jamais de CSS : il choisit une couleur principale, une couleur d'accent, des tons neutres
+(froids/neutres/chauds), une forme de bouton, une densité, une taille de touche, une disposition de caisse et un mode
+par défaut. `@thunder/ui` dérive toutes les couleurs des modes clair et sombre (texte sur bouton noir ou blanc selon le
+meilleur contraste, teinte de texte assombrie ou éclaircie jusqu'à 4,5:1, couleur de marque éclaircie en sombre) et
+vérifie 22 paires texte/fond (WCAG AA). Une couleur quasi invisible ou une paire illisible bloque l'enregistrement,
+côté interface et côté moteur. Logo d'interface : PNG/JPEG/WebP ≤ 200 Ko, vérifié par signature de fichier ; SVG refusé.
+Le thème actif est public (écran de connexion à la marque) et ne contient aucune donnée métier. Un thème activé pendant
+une vente est mis en attente et appliqué quand le panier est vide. Préférences personnelles (mode, taille du texte,
+densité, langue) stockées par utilisateur ; elles ne modifient ni les couleurs ni le logo de l'entreprise.
+Variante par établissement : prévue par le schéma (`theme.branch_id`), non exposée dans le pilote mono-établissement.
+
 ## Hors périmètre volontaire de ce lot
 
 Portail distant (VPN), licence signée, sauvegardes planifiées vers support externe, éditeur de ticket/thème,

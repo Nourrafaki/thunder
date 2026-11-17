@@ -15,6 +15,7 @@ import {
   type EscPosOptions
 } from "@thunder/printing";
 import { z } from "zod";
+import { THEME_PRESETS } from "@thunder/ui";
 import { listWindowsPrinters, PrinterError, sendBytes } from "./printers.js";
 import type { ServiceConfig } from "./config.js";
 import { SessionStore } from "./sessions.js";
@@ -84,7 +85,7 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
     return reply.status(500).send({ code: "INTERNAL", message: "erreur interne du service local" });
   });
 
-  const PUBLIC = new Set(["/health", "/setup/status", "/setup", "/auth/login", "/auth/candidates"]);
+  const PUBLIC = new Set(["/health", "/setup/status", "/setup", "/auth/login", "/auth/candidates", "/theme/active"]);
   app.addHook("onRequest", async (req: FastifyRequest, reply: FastifyReply) => {
     const path = req.url.split("?")[0] ?? req.url;
     if (PUBLIC.has(path) || req.method === "OPTIONS") return;
@@ -310,6 +311,28 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
     const layout = layoutReceipt(data, printable, tpl.logo);
     return { ...layout, dots: dotsFor(layout.paperWidthMm), text: renderReceiptText(data, printable, tpl.logo) };
   });
+
+  // --- Apparence : thème de l'entreprise et préférences personnelles -------------
+  /** Public : l'écran de connexion s'affiche aux couleurs de l'entreprise (réglages visuels uniquement). */
+  app.get("/theme/active", async () => {
+    if (!engine.auth.isInitialized()) return { id: null, version: 0, body: THEME_PRESETS.thunder };
+    return engine.themes.active(engine.auth.defaultTenantId());
+  });
+  app.get("/themes", async (req) => engine.themes.versions(req.actor));
+  app.get("/themes/editor", async (req) => engine.themes.editorState(req.actor));
+  app.get<{ Params: { id: string } }>("/themes/:id", async (req) => engine.themes.get(req.actor, req.params.id));
+  app.post("/themes", async (req) => engine.themes.saveDraft(req.actor, req.body));
+  app.post<{ Params: { id: string } }>("/themes/:id/activate", async (req) => engine.themes.activate(req.actor, req.params.id));
+  app.post("/themes/reset-default", async (req) => {
+    engine.themes.resetDefault(req.actor);
+    return { ok: true };
+  });
+  app.post("/themes/evaluate", async (req) => {
+    if (!req.actor.permissions.has("settings.theme")) throw new DomainError("FORBIDDEN", "droit requis : settings.theme");
+    return engine.themes.evaluate(req.body).evaluation;
+  });
+  app.get("/me/preferences", async (req) => engine.themes.preferences(req.actor));
+  app.post("/me/preferences", async (req) => engine.themes.updatePreferences(req.actor, req.body));
 
   // --- Stock -------------------------------------------------------------------
   app.get<{ Querystring: { low?: string } }>("/stock/levels", async (req) => engine.stock.levels(req.actor, { lowOnly: req.query.low === "1" }));

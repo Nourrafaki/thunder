@@ -11,6 +11,7 @@
     { "path": "../domain" },
     { "path": "../contracts" },
     { "path": "../database-local" },
-    { "path": "../printing" }
+    { "path": "../printing" },
+    { "path": "../ui" }
   ]
 }

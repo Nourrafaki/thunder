@@ -386,5 +386,12 @@ CREATE TABLE theme (
     sql: `
 ALTER TABLE terminal ADD COLUMN settings_json TEXT NOT NULL DEFAULT '{}';
 `
+  },
+  {
+    version: 6,
+    name: "preferences-utilisateur",
+    sql: `
+ALTER TABLE user ADD COLUMN prefs_json TEXT NOT NULL DEFAULT '{}';
+`
   }
 ];

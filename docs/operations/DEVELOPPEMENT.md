@@ -37,6 +37,7 @@ Erreurs : `{ code, message, details }` avec codes de `packages/contracts` (ex. `
 - Ventes : `POST /sales`, `POST /sales/return`, `GET /sales`, `GET /sales/:id`, `GET /sales/:id/receipt?duplicate=1&lang=ar`, `POST /sales/:id/reprint`, `POST /sales/hold`, `GET /sales/held`, `POST /sales/held/:id/take`
 - Impression : `GET /print/jobs`, `POST /print/jobs/:id/result`, `GET /print/jobs/:id/layout`, `POST /print/jobs/:id/send` (corps optionnel `{ raster: { width, height, dataBase64 } }`), `POST /print/test`, `GET /sales/:id/print-job`
 - Modèles de ticket : `GET /receipt-templates` (versions), `GET /receipt-templates/editor`, `GET /receipt-templates/:id`, `POST /receipt-templates` (brouillon), `POST /receipt-templates/:id/activate`, `POST /receipt-templates/reset-default`, `POST /receipt-templates/preview` ; `POST /print/test` accepte `{ template }` pour imprimer un brouillon
+- Apparence : `GET /theme/active` (public), `GET /themes`, `GET /themes/editor`, `GET /themes/:id`, `POST /themes` (brouillon), `POST /themes/:id/activate`, `POST /themes/reset-default`, `POST /themes/evaluate` ; préférences : `GET/POST /me/preferences`
 - Réglages du poste : `GET/POST /settings/printer`, `GET /printers` (imprimantes Windows), `POST /cash/drawer/open` (motif obligatoire)
 - Stock : `GET /stock/levels?low=1`, `GET /stock/movements/:productId`, `POST /stock/adjust`
 - Rapports : `GET /reports/employees?from&to`, `GET /reports/summary?from&to`
@@ -52,7 +53,7 @@ verrouillage après 5 PIN erronés, isolation des droits (caissier vs gérant).
 ## Prochain lot proposé
 
 1. ~~Adaptateur d'impression ESC/POS~~ fait (voir `IMPRIMANTE.md`) ; validation sur l'imprimante XPrinter à faire.
-2. ~~Éditeur de ticket~~ fait (Paramètres > Tickets) ; thème (Paramètres > Apparence) à faire.
+2. ~~Éditeur de ticket~~ et ~~thème~~ faits (Paramètres > Tickets et Apparence). Restent : tableau de bord configurable, suggestion de palette par l'agent IA.
 3. Sauvegarde planifiée (15 min) vers support externe avec alerte si support absent ; restauration guidée.
 4. Empaquetage Electron + service (electron-builder, signature), installation reproductible.
 5. Portail du gérant en lecture via VPN, puis licence signée.

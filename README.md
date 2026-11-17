@@ -23,7 +23,8 @@ Référence : `docs/requirements/CAHIER_DES_CHARGES_v1.2_2026-11-15.txt` (cadrag
 | Journal d'audit, outbox de synchronisation (événements en attente visibles), sauvegarde SQLite cohérente | ✅ |
 | Français / arabe (RTL), clair / sombre | ✅ (interface) |
 | Paramètres > Tickets : logo, en-tête, pied de page, options, aperçu, test, brouillon → activation, historique et restauration | ✅ |
-| Éditeur de thème (Paramètres > Apparence) | ⏳ étape 3 |
+| Paramètres > Apparence : thème versionné (couleurs, logo, formes, disposition caisse), modèles par métier, aperçu clair/sombre caisse/tablette/mobile, contrôle WCAG | ✅ |
+| Préférences personnelles (clair/sombre/système, taille du texte, densité, langue) | ✅ |
 | Portail distant du gérant (VPN), licence signée, sauvegarde planifiée vers support externe | ⏳ lot « hors ligne et distant » |
 | Modules restaurant / coiffure, agent IA | ⏳ après validation du pilote |
 
@@ -35,6 +36,7 @@ apps/
   local-service/    Service métier local HTTP (Fastify, 127.0.0.1:7474), seed de démonstration
   manager-web/      Portail du gérant (lot ultérieur)
 packages/
+  ui/               Moteur de thème : contrastes WCAG, jetons clair/sombre, modèles par métier
   domain/           Calculs et règles métier purs : argent en centimes, ventes, caisse, attribution, droits
   contracts/        Schémas zod des commandes et codes d'erreur partagés
   database-local/   Schéma SQLite versionné (migrations), ouverture WAL, sauvegarde cohérente
@@ -49,7 +51,7 @@ Prérequis : Node.js ≥ 22.12 (testé avec 24), npm ≥ 10, Windows 11.
 
 ```bash
 npm install
-npm test                      # 87 tests (domaine, base, impression, moteur, service)
+npm test                      # 103 tests (domaine, base, impression, moteur, service)
 npm run typecheck             # paquets Node ; l'interface : npm run typecheck -w @thunder/pos-desktop
 
 # Données de démonstration (base dédiée, séparée des données réelles)

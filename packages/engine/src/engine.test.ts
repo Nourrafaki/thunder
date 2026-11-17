@@ -450,3 +450,64 @@ describe("modèles de ticket versionnés (§5.5)", () => {
     expect(engine.sales.latestPrintJobFor(owner, next.sale.id)?.payload.template.footer.lines).toEqual(["Nouveau pied"]);
   });
 });
+
+describe("thème de l'entreprise et préférences (§5.1)", () => {
+  const PNG_1PX = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const theme = (over: Record<string, unknown> = {}) => ({
+    name: "Marque",
+    preset: "custom",
+    brand: { displayName: "Épicerie Test", logoDataUrl: PNG_1PX },
+    colors: { primary: "#047857", accent: "#1d4ed8", neutral: "cool" },
+    shape: { buttons: "rounded" },
+    layout: { density: "compact", touchSize: "standard", tileSize: "small", cartSide: "left", showStockOnTiles: true },
+    defaultMode: "light",
+    ...over
+  });
+
+  it("thème par défaut du métier, lisible sans droit particulier", () => {
+    const a = engine.themes.active(owner.tenantId);
+    expect(a.version).toBe(0);
+    expect(a.body.preset).toBe("thunder");
+    expect(a.body.brand.displayName).toBe("Épicerie Test");
+  });
+
+  it("brouillon, activation, restauration et retour au défaut", () => {
+    const v1 = engine.themes.saveDraft(owner, theme());
+    expect(v1.isActive).toBe(false);
+    expect(v1.evaluation.checks.every((c) => c.ok)).toBe(true);
+    expect(engine.themes.active(owner.tenantId).version).toBe(0);
+    engine.themes.activate(owner, v1.id);
+    expect(engine.themes.active(owner.tenantId).body.layout.cartSide).toBe("left");
+    const v2 = engine.themes.saveDraft(owner, theme({ colors: { primary: "#7e22ce", accent: "#be185d", neutral: "neutral" } }));
+    expect(engine.themes.editorState(owner).draft?.id).toBe(v2.id);
+    engine.themes.activate(owner, v2.id);
+    engine.themes.activate(owner, v1.id);
+    expect(engine.themes.active(owner.tenantId).version).toBe(1);
+    expect(engine.themes.versions(owner).filter((v) => v.isActive)).toHaveLength(1);
+    engine.themes.resetDefault(owner);
+    expect(engine.themes.active(owner.tenantId).version).toBe(0);
+  });
+
+  it("refuse un thème illisible, du CSS libre, un logo SVG ou trop lourd", () => {
+    expect(() => engine.themes.saveDraft(owner, theme({ colors: { primary: "#f4f5f8", accent: "#1d4ed8", neutral: "cool" } }))).toThrow(/illisible/);
+    expect(() => engine.themes.saveDraft(owner, theme({ colors: { primary: "red; background:url(x)", accent: "#1d4ed8", neutral: "cool" } }))).toThrow(/#RRGGBB/);
+    expect(() => engine.themes.saveDraft(owner, theme({ brand: { displayName: "x", logoDataUrl: "data:image/svg+xml;base64,PHN2Zz48c2NyaXB0Lz48L3N2Zz4=" } }))).toThrow(/PNG, JPEG ou WebP/);
+    expect(() => engine.themes.saveDraft(owner, theme({ brand: { displayName: "x", logoDataUrl: "data:image/png;base64,AAAA" } }))).toThrow(/invalide/);
+    expect(() => engine.themes.saveDraft(owner, theme({ brand: { displayName: "<b>", logoDataUrl: null } }))).toThrow(/interdits/);
+  });
+
+  it("modification réservée au droit settings.theme", () => {
+    expect(() => engine.themes.saveDraft(cashier, theme())).toThrow(/settings.theme/);
+    expect(() => engine.themes.versions(cashier)).toThrow(/settings.theme/);
+  });
+
+  it("préférences personnelles limitées et propres à chaque utilisateur", () => {
+    expect(engine.themes.preferences(cashier)).toEqual({ mode: "company", textScale: 100, density: "company", lang: "fr" });
+    engine.themes.updatePreferences(cashier, { mode: "dark", textScale: 115 });
+    expect(engine.themes.preferences(cashier)).toMatchObject({ mode: "dark", textScale: 115 });
+    expect(engine.themes.preferences(owner).mode).toBe("company");
+    expect(() => engine.themes.updatePreferences(cashier, { textScale: 300 })).toThrow();
+    expect(() => engine.themes.updatePreferences(cashier, { primary: "#000000" })).not.toThrow();
+    expect(engine.themes.preferences(cashier)).not.toHaveProperty("primary");
+  });
+});

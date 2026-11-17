@@ -91,3 +91,25 @@ describe("import Aronium", () => {
     expect(rows[1]?.category).toBeUndefined();
   });
 });
+
+describe("apparence via le service", () => {
+  it("thème actif public, édition protégée, préférences personnelles", async () => {
+    const pub = await app.inject({ method: "GET", url: "/theme/active" });
+    expect(pub.statusCode).toBe(200);
+    expect(pub.json().body.colors.primary).toMatch(/^#/);
+    expect(JSON.stringify(pub.json())).not.toMatch(/pin|token|price/i);
+    const login = await app.inject({ method: "POST", url: "/auth/login", payload: { username: "amine", pin: "1234" } });
+    const auth = { authorization: `Bearer ${login.json().token}` };
+    const body = { ...pub.json().body, colors: { primary: "#7e22ce", accent: "#be185d", neutral: "neutral" } };
+    const ev = await app.inject({ method: "POST", url: "/themes/evaluate", headers: auth, payload: body });
+    expect(ev.json().errors).toEqual([]);
+    const draft = await app.inject({ method: "POST", url: "/themes", headers: auth, payload: body });
+    expect(draft.statusCode).toBe(200);
+    await app.inject({ method: "POST", url: `/themes/${draft.json().id}/activate`, headers: auth });
+    expect((await app.inject({ method: "GET", url: "/theme/active" })).json().body.colors.primary).toBe("#7e22ce");
+    const bad = await app.inject({ method: "POST", url: "/themes", headers: auth, payload: { ...body, colors: { ...body.colors, primary: "#f5f5f6" } } });
+    expect(bad.statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: "/me/preferences", headers: auth, payload: { mode: "dark", lang: "ar" } })).json()).toMatchObject({ mode: "dark", lang: "ar" });
+    expect((await app.inject({ method: "GET", url: "/me/preferences", headers: auth })).json().lang).toBe("ar");
+  });
+});

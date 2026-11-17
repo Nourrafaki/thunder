@@ -11,6 +11,7 @@
     { "path": "../../packages/domain" },
     { "path": "../../packages/contracts" },
     { "path": "../../packages/engine" },
-    { "path": "../../packages/printing" }
+    { "path": "../../packages/printing" },
+    { "path": "../../packages/ui" }
   ]
 }

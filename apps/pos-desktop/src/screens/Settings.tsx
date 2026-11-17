@@ -4,6 +4,7 @@ import { describeError, get, post } from "../api.ts";
 import { rasterizeLayout, type PrinterSettingsView } from "../print.ts";
 import type { AppContextValue } from "../App.tsx";
 import { ReceiptEditor } from "./ReceiptEditor.tsx";
+import { ThemeEditor } from "./ThemeEditor.tsx";
 
 interface WindowsPrinter {
   name: string;
@@ -200,12 +201,13 @@ function PrinterPanel({ ctx }: { ctx: AppContextValue }) {
 /** Paramètres du poste et de l'entreprise, regroupés par onglet selon les droits. */
 export function Settings({ ctx }: { ctx: AppContextValue }) {
   const tabs = [
-    { key: "printer", label: "Imprimante", visible: true },
-    { key: "receipt", label: "Tickets", visible: ctx.can("settings.receipt") }
+    { key: "appearance", label: "Apparence", visible: ctx.can("settings.theme") },
+    { key: "receipt", label: "Tickets", visible: ctx.can("settings.receipt") },
+    { key: "printer", label: "Imprimante", visible: true }
   ].filter((t) => t.visible);
   const [tab, setTab] = useState(() => {
     try {
-      return sessionStorage.getItem("thunder.settingsTab") ?? "printer";
+      return sessionStorage.getItem("thunder.settingsTab") ?? "appearance";
     } catch {
       return "printer";
     }
@@ -218,16 +220,20 @@ export function Settings({ ctx }: { ctx: AppContextValue }) {
       /* préférence non mémorisée */
     }
   };
-  const current = tabs.some((t) => t.key === tab) ? tab : "printer";
+  const current = tabs.some((t) => t.key === tab) ? tab : (tabs[0]?.key ?? "printer");
   return (
     <div className="screen stack">
-      <div className="row">
+      <div className="page-head">
+        <h1>Paramètres</h1>
+      </div>
+      <div className="tabs" role="tablist">
         {tabs.map((t) => (
-          <button key={t.key} className={current === t.key ? "primary" : ""} onClick={() => choose(t.key)}>
+          <button key={t.key} role="tab" aria-selected={current === t.key} className={current === t.key ? "active" : ""} onClick={() => choose(t.key)}>
             {t.label}
           </button>
         ))}
       </div>
+      {current === "appearance" && <ThemeEditor ctx={ctx} />}
       {current === "printer" && <PrinterPanel ctx={ctx} />}
       {current === "receipt" && <ReceiptEditor ctx={ctx} />}
     </div>

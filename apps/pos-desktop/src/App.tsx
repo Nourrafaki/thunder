@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { get, hasToken, post, setToken, type CashSessionView, type PublicActor } from "./api.ts";
 import { dictionaries, I18nContext, type Key, type Lang } from "./i18n.ts";
+import { Icon, type IconName } from "./icons.tsx";
+import { useTheme } from "./theme.tsx";
 import { Setup } from "./screens/Setup.tsx";
 import { Login } from "./screens/Login.tsx";
 import { Pos } from "./screens/Pos.tsx";
@@ -32,9 +34,16 @@ export interface AppContextValue {
   can: (p: string) => boolean;
 }
 
+const ROLE_LABELS: Record<string, string> = {
+  owner: "Gérant",
+  branch_manager: "Responsable",
+  cashier: "Caissier",
+  accountant: "Comptable"
+};
+
 export function App() {
-  const [lang, setLangState] = useState<Lang>(() => (localStorage.getItem("thunder.lang") as Lang) || "fr");
-  const [theme, setTheme] = useState<string>(() => localStorage.getItem("thunder.theme") || "light");
+  const { theme, prefs, setPrefs, mode, pendingTheme, loadUserPrefs, resetUserPrefs } = useTheme();
+  const lang: Lang = prefs.lang;
   const [installation, setInstallation] = useState<Installation | null>(null);
   const [serviceError, setServiceError] = useState<string | null>(null);
   const [actor, setActor] = useState<PublicActor | null>(null);
@@ -42,20 +51,11 @@ export function App() {
   const [pendingSync, setPendingSync] = useState(0);
   const [failedPrints, setFailedPrints] = useState(0);
   const [screen, setScreen] = useState<Screen>("sell");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const t = useCallback((k: Key) => dictionaries[lang][k] ?? dictionaries.fr[k], [lang]);
-  const setLang = (l: Lang) => {
-    setLangState(l);
-    localStorage.setItem("thunder.lang", l);
-  };
-  useEffect(() => {
-    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-    document.documentElement.lang = lang;
-  }, [lang]);
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("thunder.theme", theme);
-  }, [theme]);
+  const setLang = (l: Lang) => void setPrefs({ lang: l });
 
   const loadInstallation = useCallback(async () => {
     try {
@@ -77,6 +77,19 @@ export function App() {
     if (!installation?.initialized || actor || !hasToken()) return;
     get<PublicActor>("/auth/me").then(setActor).catch(() => setToken(null));
   }, [installation, actor]);
+
+  useEffect(() => {
+    if (actor) void loadUserPrefs();
+  }, [actor, loadUserPrefs]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [menuOpen]);
 
   const refreshSession = useCallback(async () => {
     if (!actor) return;
@@ -113,54 +126,131 @@ export function App() {
       setActor(null);
       setSession(null);
       setScreen("sell");
+      setMenuOpen(false);
+      resetUserPrefs();
     }
   };
 
   const i18n = { lang, t, setLang };
+  const brandName = theme.brand.displayName || installation?.tenantName || "Thunder";
   let body: React.ReactNode;
   if (serviceError) {
     body = (
-      <div className="screen">
-        <div className="alert error">
-          <strong>{t("serviceDown")}</strong> — {serviceError}
+      <div className="login">
+        <div className="card" style={{ gridTemplateColumns: "1fr", maxWidth: 560 }}>
+          <div className="alert error">
+            <strong>{t("serviceDown")}</strong>
+            <div className="small">{serviceError}</div>
+          </div>
+          <button className="primary" onClick={() => void loadInstallation()}>Réessayer</button>
         </div>
-        <button onClick={() => void loadInstallation()}>Réessayer</button>
       </div>
     );
   } else if (!installation) {
-    body = <div className="screen muted">Connexion au service local…</div>;
+    body = <div className="login muted">Connexion au service local…</div>;
   } else if (!installation.initialized) {
     body = <Setup onDone={loadInstallation} />;
   } else if (!ctx) {
     body = <Login installation={installation} onLogin={setActor} />;
   } else {
-    const nav: { key: Screen; label: Key; perm?: string }[] = [
-      { key: "sell", label: "sell", perm: "sale.create" },
-      { key: "cash", label: "cash" },
-      { key: "sales", label: "sales" },
-      { key: "reports", label: "reports", perm: "reports.own" },
-      { key: "catalog", label: "catalog", perm: "catalog.view" },
-      { key: "stock", label: "stock", perm: "stock.view" },
-      { key: "settings", label: "settings" }
+    const nav: { key: Screen; label: Key; icon: IconName; perm?: string }[] = [
+      { key: "sell", label: "sell", icon: "cart", perm: "sale.create" },
+      { key: "cash", label: "cash", icon: "cash" },
+      { key: "sales", label: "sales", icon: "receipt" },
+      { key: "reports", label: "reports", icon: "chart", perm: "reports.own" },
+      { key: "catalog", label: "catalog", icon: "box", perm: "catalog.view" },
+      { key: "stock", label: "stock", icon: "layers", perm: "stock.view" },
+      { key: "settings", label: "settings", icon: "settings" }
     ];
+    const initials = ctx.actor.displayName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+    const roles = ctx.actor.roleCodes.map((r) => ROLE_LABELS[r] ?? r).join(", ");
     body = (
       <div className="shell">
         <header className="topbar">
-          <span className="brand">⚡ {t("app")}</span>
+          <div className="brand">
+            {theme.brand.logoDataUrl ? <img src={theme.brand.logoDataUrl} alt={brandName} /> : <span className="mark">{brandName.slice(0, 1).toUpperCase()}</span>}
+            <span className="name">{brandName}</span>
+          </div>
           <nav>
             {nav
               .filter((n) => !n.perm || ctx.can(n.perm))
               .map((n) => (
-                <button key={n.key} className={screen === n.key ? "active" : ""} onClick={() => setScreen(n.key)}>
+                <button key={n.key} className={screen === n.key ? "active" : ""} onClick={() => setScreen(n.key)} aria-current={screen === n.key ? "page" : undefined}>
+                  <Icon name={n.icon} />
                   {t(n.label)}
                 </button>
               ))}
           </nav>
           <span className="grow" />
-          <button className="ghost" onClick={() => setLang(lang === "fr" ? "ar" : "fr")}>{t("language")}</button>
-          <button className="ghost" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? t("light") : t("dark")}</button>
-          <span className="muted">{ctx.actor.displayName}</span>
-          <button onClick={() => void logout()}>{t("logout")}</button>
+          <div ref={menuRef} style={{ position: "relative" }}>
+            <button className="user-chip" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>
+              <span className="avatar">{initials}</span>
+              <span style={{ textAlign: "start", lineHeight: 1.15 }}>
+                <span style={{ display: "block" }}>{ctx.actor.displayName}</span>
+                <span className="muted small">{roles}</span>
+              </span>
+            </button>
+            {menuOpen && (
+              <div className="popover stack" style={{ top: 52, insetInlineEnd: 0 }}>
+                <div className="section-title">Mes préférences</div>
+                <div>
+                  <label>Affichage</label>
+                  <div className="segmented">
+                    {(
+                      [
+                        ["company", "Entreprise"],
+                        ["light", "Clair"],
+                        ["dark", "Sombre"],
+                        ["system", "Système"]
+                      ] as const
+                    ).map(([v, l]) => (
+                      <button key={v} className={prefs.mode === v ? "active" : ""} onClick={() => void setPrefs({ mode: v })}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label>Taille du texte</label>
+                  <div className="segmented">
+                    {([90, 100, 115, 130] as const).map((v) => (
+                      <button key={v} className={prefs.textScale === v ? "active" : ""} onClick={() => void setPrefs({ textScale: v })}>
+                        {v} %
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label>Densité</label>
+                  <div className="segmented">
+                    {(
+                      [
+                        ["company", "Entreprise"],
+                        ["comfortable", "Confortable"],
+                        ["compact", "Compacte"]
+                      ] as const
+                    ).map(([v, l]) => (
+                      <button key={v} className={prefs.density === v ? "active" : ""} onClick={() => void setPrefs({ density: v })}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label>Langue</label>
+                  <div className="segmented">
+                    <button className={lang === "fr" ? "active" : ""} onClick={() => setLang("fr")}>Français</button>
+                    <button className={lang === "ar" ? "active" : ""} onClick={() => setLang("ar")}>العربية</button>
+                  </div>
+                </div>
+                <p className="muted small" style={{ margin: 0 }}>Ces choix ne concernent que vous. Les couleurs et le logo restent ceux de l'entreprise.</p>
+                <button onClick={() => void logout()}>
+                  <Icon name="logout" />
+                  {t("logout")}
+                </button>
+              </div>
+            )}
+          </div>
         </header>
         <main style={{ minHeight: 0, overflow: "hidden" }}>
           {screen === "sell" && <Pos ctx={ctx} />}
@@ -172,18 +262,19 @@ export function App() {
           {screen === "settings" && <Settings ctx={ctx} />}
         </main>
         <footer className="statusbar">
-          <span>{installation.tenantName} · {installation.branchName} · {installation.terminalName}</span>
-          <span>
-            {session ? (
-              <span className="badge ok">{t("sessionOpen")} {t("by")} {session.openedByName} {t("since")} {time(session.openedAt)}</span>
-            ) : (
-              <span className="badge warn">{t("noSession")}</span>
-            )}
-          </span>
+          <span>{installation.branchName} · {installation.terminalName}</span>
+          {session ? (
+            <span className="badge ok">{t("sessionOpen")} · {session.openedByName} · {time(session.openedAt)}</span>
+          ) : (
+            <span className="badge warn">{t("noSession")}</span>
+          )}
           <span className={`badge ${pendingSync > 0 ? "warn" : "ok"}`}>{pendingSync} {t("pending")}</span>
           {failedPrints > 0 && <span className="badge danger">{failedPrints} {t("printFailed")}</span>}
+          {pendingTheme && <span className="badge brand">Nouveau thème appliqué après la vente</span>}
           <span className="grow" />
-          <span>hors ligne : OK · service local 127.0.0.1</span>
+          <span className="row" style={{ gap: 6 }}>
+            <Icon name={mode === "dark" ? "moon" : "sun"} size={14} /> Hors ligne : opérationnel · service local
+          </span>
         </footer>
       </div>
     );
