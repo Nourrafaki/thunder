@@ -35,7 +35,8 @@ Erreurs : `{ code, message, details }` avec codes de `packages/contracts` (ex. `
 - Catalogue : `GET /catalog/search?q=`, `GET /catalog/scan/:code`, `GET /catalog/favorites`, `GET/POST /catalog/products`, `GET /catalog/products/:id`, `GET/POST /catalog/categories`, `POST /catalog/import/preview|commit`
 - Caisse : `GET /cash/current`, `POST /cash/open|movement|close`, `GET /cash/history`, `GET /cash/sessions/:id`
 - Ventes : `POST /sales`, `POST /sales/return`, `GET /sales`, `GET /sales/:id`, `GET /sales/:id/receipt?duplicate=1&lang=ar`, `POST /sales/:id/reprint`, `POST /sales/hold`, `GET /sales/held`, `POST /sales/held/:id/take`
-- Impression : `GET /print/jobs`, `POST /print/jobs/:id/result`
+- Impression : `GET /print/jobs`, `POST /print/jobs/:id/result`, `GET /print/jobs/:id/layout`, `POST /print/jobs/:id/send` (corps optionnel `{ raster: { width, height, dataBase64 } }`), `POST /print/test`, `GET /sales/:id/print-job`
+- Réglages du poste : `GET/POST /settings/printer`, `GET /printers` (imprimantes Windows), `POST /cash/drawer/open` (motif obligatoire)
 - Stock : `GET /stock/levels?low=1`, `GET /stock/movements/:productId`, `POST /stock/adjust`
 - Rapports : `GET /reports/employees?from&to`, `GET /reports/summary?from&to`
 - Technique : `GET /sync/outbox`, `POST /sync/outbox/ack`, `GET /audit`, `POST /backup`, `GET /health`
@@ -49,8 +50,8 @@ verrouillage après 5 PIN erronés, isolation des droits (caissier vs gérant).
 
 ## Prochain lot proposé
 
-1. Adaptateur d'impression ESC/POS (texte puis raster pour l'arabe/logo) et test sur l'imprimante XPrinter du poste.
-2. Éditeur de ticket/thème dans Paramètres (tables et versions déjà en place).
+1. ~~Adaptateur d'impression ESC/POS~~ fait (voir `IMPRIMANTE.md`) ; validation sur l'imprimante XPrinter à faire.
+2. Éditeur de ticket/thème dans Paramètres (tables et versions déjà en place), logo sur le ticket.
 3. Sauvegarde planifiée (15 min) vers support externe avec alerte si support absent ; restauration guidée.
 4. Empaquetage Electron + service (electron-builder, signature), installation reproductible.
 5. Portail du gérant en lecture via VPN, puis licence signée.

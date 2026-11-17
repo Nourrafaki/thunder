@@ -17,10 +17,12 @@ Référence : `docs/requirements/CAHIER_DES_CHARGES_v1.2_2026-11-15.txt` (cadrag
 | Fond de caisse : ouverture, entrées/sorties motivées, clôture (à l'aveugle possible), écart | ✅ |
 | Montants par employé : CA attribué (parts explicites), encaissements par caissier, « Non attribué » | ✅ |
 | Ticket 58/80 mm (texte), duplicata, file d'impression persistante, panne d'imprimante visible | ✅ |
+| Impression ESC/POS : imprimante Windows (RAW), réseau 9100, fichier ; PC858 ; coupe ; tiroir-caisse | ✅ (validation papier à faire, voir `docs/operations/IMPRIMANTE.md`) |
+| Ticket arabe en mode image (rendu navigateur → bitmap 1 bit → GS v 0) | ✅ |
 | Stock simple : mouvements tracés, seuils, alertes | ✅ |
 | Journal d'audit, outbox de synchronisation (événements en attente visibles), sauvegarde SQLite cohérente | ✅ |
 | Français / arabe (RTL), clair / sombre | ✅ (interface) |
-| Impression ESC/POS raster (arabe, logo) sur imprimante réelle | ⏳ lot « maquette et faisabilité » |
+| Logo sur le ticket | ⏳ avec l'éditeur de ticket |
 | Éditeur de modèles de ticket et de thèmes dans l'interface | ⏳ (schéma et versions prêts) |
 | Portail distant du gérant (VPN), licence signée, sauvegarde planifiée vers support externe | ⏳ lot « hors ligne et distant » |
 | Modules restaurant / coiffure, agent IA | ⏳ après validation du pilote |
@@ -47,7 +49,7 @@ Prérequis : Node.js ≥ 22.12 (testé avec 24), npm ≥ 10, Windows 11.
 
 ```bash
 npm install
-npm test                      # 58 tests (domaine, base, impression, moteur, service)
+npm test                      # 79 tests (domaine, base, impression, moteur, service)
 npm run typecheck             # paquets Node ; l'interface : npm run typecheck -w @thunder/pos-desktop
 
 # Données de démonstration (base dédiée, séparée des données réelles)

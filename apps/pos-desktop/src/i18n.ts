@@ -119,7 +119,10 @@ const fr = {
   sessionHistory: "Historique des sessions",
   closedAt: "Clôturée le",
   blind: "Clôture à l'aveugle",
-  tendered: "Reçu"
+  tendered: "Reçu",
+  settings: "Paramètres",
+  retryPrint: "Réessayer l'impression",
+  openDrawer: "Ouvrir le tiroir"
 };
 
 const ar: Record<keyof typeof fr, string> = {
@@ -189,7 +192,10 @@ const ar: Record<keyof typeof fr, string> = {
   save: "حفظ",
   language: "Français",
   unattributed: "غير منسوب",
-  performer: "أنجزه"
+  performer: "أنجزه",
+  settings: "الإعدادات",
+  retryPrint: "إعادة الطباعة",
+  openDrawer: "فتح الدرج"
 };
 
 export const dictionaries: Record<Lang, typeof fr> = { fr, ar };

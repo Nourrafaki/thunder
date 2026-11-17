@@ -11,6 +11,7 @@ import { completeSaleCommandSchema, holdCartCommandSchema, returnSaleCommandSche
 import { DEFAULT_TEMPLATE, type ReceiptData, type ReceiptTemplate } from "@thunder/printing";
 import { audit, deviceOffsetMin, enqueueOutbox, iso, newId, notFound, type EngineActor, type EngineDeps } from "./context.js";
 import type { CashService } from "./cash.js";
+import type { SettingsService } from "./settings.js";
 
 export interface SaleLineView {
   id: string;
@@ -85,7 +86,8 @@ const SELECT_SALE = `
 export class SalesService {
   constructor(
     private readonly deps: EngineDeps,
-    private readonly cash: CashService
+    private readonly cash: CashService,
+    private readonly settings: SettingsService
   ) {}
 
   get(actor: EngineActor, saleId: string): SaleView {
@@ -434,14 +436,21 @@ export class SalesService {
     if (row) return JSON.parse(row.body_json) as ReceiptTemplate;
     const tenant = this.deps.db.prepare("SELECT name FROM tenant WHERE id = ?").get(actor.tenantId) as { name: string };
     const branch = this.deps.db.prepare("SELECT address, phone FROM branch WHERE id = ?").get(actor.branchId) as { address: string | null; phone: string | null };
-    return { ...DEFAULT_TEMPLATE, header: { businessName: tenant.name, lines: [branch.address, branch.phone].filter((x): x is string => !!x) } };
+    const lang = this.settings.printer(actor).receiptLang;
+    return {
+      ...DEFAULT_TEMPLATE,
+      header: { businessName: tenant.name, lines: [branch.address, branch.phone].filter((x): x is string => !!x) },
+      footer: { lines: [lang === "ar" ? "شكرا لزيارتكم" : "Merci de votre visite"] }
+    };
   }
 
   private enqueuePrintJob(actor: EngineActor, saleId: string, duplicate: boolean): string {
     const id = newId();
     const now = iso(this.deps.clock);
-    const template = this.activeTemplate(actor);
-    const payload = this.receiptData(actor, saleId, duplicate);
+    const printer = this.settings.printer(actor);
+    // Largeur du papier et langue figées au moment de la vente : une réimpression garde son contenu d'origine.
+    const template = { ...this.activeTemplate(actor), paperWidthMm: printer.paperWidthMm };
+    const payload = this.receiptData(actor, saleId, duplicate, printer.receiptLang);
     this.deps.db
       .prepare(
         `INSERT INTO print_job (id, tenant_id, terminal_id, sale_id, kind, is_duplicate, template_version, payload_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'receipt', ?, ?, ?, 'pending', ?, ?)`
@@ -466,6 +475,22 @@ export class SalesService {
     return rows.map((r) => ({ id: r.id, saleId: r.sale_id, isDuplicate: r.is_duplicate === 1, attempts: r.attempts, lastError: r.last_error, payload: JSON.parse(r.payload_json) }));
   }
 
+  getPrintJob(actor: EngineActor, jobId: string): PrintJobView {
+    const r = this.deps.db
+      .prepare("SELECT id, sale_id, is_duplicate, status, attempts, last_error, payload_json FROM print_job WHERE id = ? AND tenant_id = ?")
+      .get(jobId, actor.tenantId) as { id: string; sale_id: string | null; is_duplicate: number; status: string; attempts: number; last_error: string | null; payload_json: string } | undefined;
+    if (!r) throw notFound("travail d'impression", jobId);
+    return { id: r.id, saleId: r.sale_id, isDuplicate: r.is_duplicate === 1, status: r.status, attempts: r.attempts, lastError: r.last_error, payload: JSON.parse(r.payload_json) };
+  }
+
+  /** Dernier travail d'impression d'une vente (celui créé à la validation ou par une réimpression). */
+  latestPrintJobFor(actor: EngineActor, saleId: string): PrintJobView | null {
+    const r = this.deps.db
+      .prepare("SELECT id FROM print_job WHERE sale_id = ? AND tenant_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1")
+      .get(saleId, actor.tenantId) as { id: string } | undefined;
+    return r ? this.getPrintJob(actor, r.id) : null;
+  }
+
   markPrintJob(actor: EngineActor, jobId: string, result: { ok: true } | { ok: false; error: string }): void {
     const now = iso(this.deps.clock);
     const job = this.deps.db.prepare("SELECT sale_id FROM print_job WHERE id = ? AND tenant_id = ?").get(jobId, actor.tenantId) as { sale_id: string | null } | undefined;
@@ -477,4 +502,14 @@ export class SalesService {
       if (job.sale_id) this.deps.db.prepare("UPDATE sale SET print_status = ? WHERE id = ?").run(result.ok ? "printed" : "failed", job.sale_id);
     })();
   }
+}
+
+export interface PrintJobView {
+  id: string;
+  saleId: string | null;
+  isDuplicate: boolean;
+  status: string;
+  attempts: number;
+  lastError: string | null;
+  payload: { data: ReceiptData; template: ReceiptTemplate };
 }

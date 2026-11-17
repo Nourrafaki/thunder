@@ -110,6 +110,7 @@ export function Cash({ ctx }: { ctx: AppContextValue }) {
                 <div className="field"><label>Montant ({cur})</label><input inputMode="decimal" value={mvAmount} onChange={(e) => setMvAmount(e.target.value)} /></div>
                 <div className="field"><label>{t("reason")}</label><input value={mvReason} onChange={(e) => setMvReason(e.target.value)} /></div>
                 <div className="row">
+                  <button disabled={mvReason.length < 2} title="Ouvre le tiroir sans vente ; le motif est journalisé" onClick={() => void run(() => post("/cash/drawer/open", { reason: mvReason }))}>{t("openDrawer")}</button>
                   <button disabled={parseMoney(mvAmount) === null || mvReason.length < 2} onClick={() => void run(async () => { await post("/cash/movement", { kind: "in", amountMinor: parseMoney(mvAmount), reason: mvReason }); setMvAmount(""); setMvReason(""); })}>{t("movementIn")}</button>
                   <button disabled={parseMoney(mvAmount) === null || mvReason.length < 2} onClick={() => void run(async () => { await post("/cash/movement", { kind: "out", amountMinor: parseMoney(mvAmount), reason: mvReason }); setMvAmount(""); setMvReason(""); })}>{t("movementOut")}</button>
                 </div>

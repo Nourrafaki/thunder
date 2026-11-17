@@ -4,7 +4,18 @@ import { join } from "node:path";
 import { ZodError } from "zod";
 import { loginCommandSchema, setupCommandSchema } from "@thunder/contracts";
 import { DomainError, Engine, type EngineActor } from "@thunder/engine";
-import { renderReceiptText } from "@thunder/printing";
+import {
+  bitmapFromBase64,
+  dotsFor,
+  encodeRasterJob,
+  encodeReceiptEscPos,
+  encodeTestPage,
+  layoutReceipt,
+  renderReceiptText,
+  type EscPosOptions
+} from "@thunder/printing";
+import { z } from "zod";
+import { listWindowsPrinters, PrinterError, sendBytes } from "./printers.js";
 import type { ServiceConfig } from "./config.js";
 import { SessionStore } from "./sessions.js";
 
@@ -21,8 +32,17 @@ const STATUS_BY_CODE: Record<string, number> = {
   NO_OPEN_CASH_SESSION: 409,
   UNKNOWN_BARCODE: 404,
   RETURN_EXCEEDS_SOLD: 422,
-  PRODUCT_INACTIVE: 422
+  PRODUCT_INACTIVE: 422,
+  PRINTER_NOT_CONFIGURED: 409,
+  PRINTER_UNAVAILABLE: 502
 };
+
+const rasterSchema = z.object({
+  width: z.number().int().min(8).max(832),
+  height: z.number().int().min(1).max(12_000),
+  dataBase64: z.string().max(2_000_000)
+});
+const sendBodySchema = z.object({ raster: rasterSchema.optional() }).default({});
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -158,6 +178,100 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
   app.post<{ Params: { id: string }; Body: { ok: boolean; error?: string } }>("/print/jobs/:id/result", async (req) => {
     engine.sales.markPrintJob(req.actor, req.params.id, req.body.ok ? { ok: true } : { ok: false, error: req.body.error ?? "échec d'impression" });
     return { ok: true };
+  });
+
+  // --- Imprimante (réglages du poste, envoi ESC/POS, tiroir) --------------------
+  // Les envois sont sérialisés : deux tickets ne doivent jamais s'entremêler sur le papier.
+  let printQueue: Promise<unknown> = Promise.resolve();
+  const enqueuePrint = <T,>(fn: () => Promise<T>): Promise<T> => {
+    const next = printQueue.then(fn, fn);
+    printQueue = next.catch(() => undefined);
+    return next;
+  };
+
+  const escOptions = (actor: EngineActor, extra: Partial<EscPosOptions> = {}): EscPosOptions => {
+    const p = engine.settings.printer(actor);
+    return { codePage: p.codePage, ...(p.escT !== null ? { escT: p.escT } : {}), cut: p.cut, ...extra };
+  };
+
+  const decodeRaster = (actor: EngineActor, raster: z.infer<typeof rasterSchema>) => {
+    const p = engine.settings.printer(actor);
+    if (raster.width > dotsFor(p.paperWidthMm)) {
+      throw new DomainError("VALIDATION", `image trop large pour du papier ${p.paperWidthMm} mm (${raster.width} > ${dotsFor(p.paperWidthMm)} points)`);
+    }
+    const bmp = bitmapFromBase64(raster.width, raster.height, raster.dataBase64);
+    if (bmp.data.length !== Math.ceil(raster.width / 8) * raster.height) throw new DomainError("VALIDATION", "image de ticket incomplète");
+    return bmp;
+  };
+
+  const sendOrFail = async (actor: EngineActor, bytes: Uint8Array): Promise<void> => {
+    const p = engine.settings.printer(actor);
+    if (p.transport === "none") throw new DomainError("PRINTER_NOT_CONFIGURED", "Aucune imprimante configurée sur ce poste. Paramètres > Imprimante.");
+    try {
+      await enqueuePrint(() => sendBytes(p, bytes));
+    } catch (e) {
+      const msg = e instanceof PrinterError ? e.message : (e as Error).message;
+      throw new DomainError("PRINTER_UNAVAILABLE", `Imprimante indisponible. La vente est enregistrée. Réessayer l'impression. (${msg})`);
+    }
+  };
+
+  app.get("/printers", async (req) => {
+    if (!req.actor.permissions.has("settings.manage")) throw new DomainError("FORBIDDEN", "droit requis : settings.manage");
+    return listWindowsPrinters();
+  });
+  app.get("/settings/printer", async (req) => ({ ...engine.settings.printer(req.actor), dots: dotsFor(engine.settings.printer(req.actor).paperWidthMm) }));
+  app.post("/settings/printer", async (req) => engine.settings.updatePrinter(req.actor, req.body));
+
+  app.get<{ Params: { id: string } }>("/sales/:id/print-job", async (req) => engine.sales.latestPrintJobFor(req.actor, req.params.id));
+  app.get<{ Params: { id: string } }>("/print/jobs/:id/layout", async (req) => {
+    const job = engine.sales.getPrintJob(req.actor, req.params.id);
+    const layout = layoutReceipt(job.payload.data, job.payload.template);
+    return { ...layout, dots: dotsFor(layout.paperWidthMm), isDuplicate: job.isDuplicate, status: job.status };
+  });
+
+  /**
+   * Imprime un travail existant. Sans image : ESC/POS texte. Avec image : ticket dessiné par
+   * l'interface (arabe, logo). Le résultat est enregistré sur le travail ; la vente n'est jamais touchée.
+   */
+  app.post<{ Params: { id: string } }>("/print/jobs/:id/send", async (req) => {
+    const body = sendBodySchema.parse(req.body ?? {});
+    const job = engine.sales.getPrintJob(req.actor, req.params.id);
+    const p = engine.settings.printer(req.actor);
+    const hasCash = job.payload.data.payments.some((x) => x.method === "cash");
+    const options = escOptions(req.actor, { openDrawer: p.openDrawerOnCash && hasCash && !job.isDuplicate && job.attempts === 0 });
+    let bytes: Uint8Array;
+    if (body.raster) bytes = encodeRasterJob(decodeRaster(req.actor, body.raster), options);
+    else {
+      if (job.payload.data.lang === "ar") throw new DomainError("VALIDATION", "un ticket en arabe doit être envoyé en mode image");
+      bytes = encodeReceiptEscPos(layoutReceipt(job.payload.data, job.payload.template), options);
+    }
+    try {
+      await sendOrFail(req.actor, bytes);
+    } catch (e) {
+      if (e instanceof DomainError && e.code === "PRINTER_UNAVAILABLE") engine.sales.markPrintJob(req.actor, job.id, { ok: false, error: e.message });
+      throw e;
+    }
+    engine.sales.markPrintJob(req.actor, job.id, { ok: true });
+    return { ok: true, bytes: bytes.length, drawerOpened: !!options.openDrawer };
+  });
+
+  app.post("/print/test", async (req) => {
+    if (!req.actor.permissions.has("settings.manage")) throw new DomainError("FORBIDDEN", "droit requis : settings.manage");
+    const body = sendBodySchema.parse(req.body ?? {});
+    const p = engine.settings.printer(req.actor);
+    const bytes = body.raster ? encodeRasterJob(decodeRaster(req.actor, body.raster), escOptions(req.actor)) : encodeTestPage(p.paperWidthMm, escOptions(req.actor));
+    await sendOrFail(req.actor, bytes);
+    return { ok: true, bytes: bytes.length };
+  });
+
+  app.post<{ Body: { reason?: string } }>("/cash/drawer/open", async (req) => {
+    const reason = String(req.body?.reason ?? "").trim();
+    if (reason.length < 2) throw new DomainError("VALIDATION", "motif requis pour ouvrir le tiroir hors vente");
+    engine.recordDrawerOpen(req.actor, reason);
+    const p = engine.settings.printer(req.actor);
+    const bytes = new Uint8Array([0x1b, 0x40, 0x1b, 0x70, 0x00, 0x19, 0xfa]);
+    await sendOrFail(req.actor, bytes);
+    return { ok: true, transport: p.transport };
   });
 
   // --- Stock -------------------------------------------------------------------

@@ -337,3 +337,37 @@ describe("persistance hors ligne", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe("réglages d'impression du poste", () => {
+  it("valeurs par défaut lisibles par tous, modification réservée au gérant", () => {
+    expect(engine.settings.printer(cashier)).toMatchObject({ transport: "none", paperWidthMm: 80, codePage: "cp858", mode: "text", receiptLang: "fr" });
+    expect(() => engine.settings.updatePrinter(cashier, { transport: "tcp", host: "192.168.1.50" })).toThrow(/settings.manage/);
+    const s = engine.settings.updatePrinter(owner, { transport: "tcp", host: "192.168.1.50", paperWidthMm: 58 });
+    expect(s).toMatchObject({ transport: "tcp", host: "192.168.1.50", port: 9100, paperWidthMm: 58 });
+    expect(engine.settings.printer(cashier).paperWidthMm).toBe(58);
+  });
+  it("refuse une configuration incohérente", () => {
+    expect(() => engine.settings.updatePrinter(owner, { transport: "windows" })).toThrow(/imprimante Windows/);
+    expect(() => engine.settings.updatePrinter(owner, { transport: "file", filePath: "x.bin", receiptLang: "ar", mode: "text" })).toThrow(/mode image/);
+    expect(() => engine.settings.updatePrinter(owner, { paperWidthMm: 72 })).toThrow();
+  });
+  it("le ticket fige la largeur et la langue au moment de la vente", () => {
+    engine.settings.updatePrinter(owner, { transport: "file", filePath: "ticket.bin", paperWidthMm: 58, mode: "raster", receiptLang: "ar" });
+    engine.cash.open(owner, { openingMinor: 0 });
+    const { sale } = engine.sales.complete(owner, { idempotencyKey: key(), lines: [{ productId: coffee, qtyMilli: 1000 }], payments: [{ method: "cash", amountMinor: 2000 }] });
+    const job = engine.sales.latestPrintJobFor(owner, sale.id)!;
+    expect(job.payload.template.paperWidthMm).toBe(58);
+    expect(job.payload.data.lang).toBe("ar");
+    engine.settings.updatePrinter(owner, { paperWidthMm: 80, receiptLang: "fr", mode: "text" });
+    expect(engine.sales.getPrintJob(owner, job.id).payload.template.paperWidthMm).toBe(58);
+    const dup = engine.sales.reprint(owner, sale.id);
+    expect(engine.sales.latestPrintJobFor(owner, sale.id)?.id).toBe(dup.printJobId);
+  });
+  it("ouverture manuelle du tiroir tracée et soumise aux droits", () => {
+    engine.recordDrawerOpen(cashier, "monnaie");
+    expect(engine.auditTrail(owner).some((a) => a.action === "cash.drawer_opened")).toBe(true);
+    engine.auth.createUser(owner, { displayName: "Compta", username: "compta", pin: "4444", roleCodes: ["accountant"] });
+    const compta = engine.auth.loginWithPin("compta", "4444", terminalId);
+    expect(() => engine.recordDrawerOpen(compta, "x")).toThrow(/cash.movement/);
+  });
+});

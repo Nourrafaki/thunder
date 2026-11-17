@@ -9,9 +9,10 @@ import { Sales } from "./screens/Sales.tsx";
 import { Reports } from "./screens/Reports.tsx";
 import { Catalog } from "./screens/Catalog.tsx";
 import { Stock } from "./screens/Stock.tsx";
+import { Settings } from "./screens/Settings.tsx";
 import { time } from "./format.ts";
 
-type Screen = "sell" | "cash" | "sales" | "reports" | "catalog" | "stock";
+type Screen = "sell" | "cash" | "sales" | "reports" | "catalog" | "stock" | "settings";
 
 export interface Installation {
   initialized: boolean;
@@ -139,7 +140,8 @@ export function App() {
       { key: "sales", label: "sales" },
       { key: "reports", label: "reports", perm: "reports.own" },
       { key: "catalog", label: "catalog", perm: "catalog.view" },
-      { key: "stock", label: "stock", perm: "stock.view" }
+      { key: "stock", label: "stock", perm: "stock.view" },
+      { key: "settings", label: "settings" }
     ];
     body = (
       <div className="shell">
@@ -167,6 +169,7 @@ export function App() {
           {screen === "reports" && <Reports ctx={ctx} />}
           {screen === "catalog" && <Catalog ctx={ctx} />}
           {screen === "stock" && <Stock ctx={ctx} />}
+          {screen === "settings" && <Settings ctx={ctx} />}
         </main>
         <footer className="statusbar">
           <span>{installation.tenantName} · {installation.branchName} · {installation.terminalName}</span>

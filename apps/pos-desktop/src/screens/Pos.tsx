@@ -4,6 +4,7 @@ import { ApiError, describeError, get, getText, post, type ProductView, type Sal
 import { money, newIdempotencyKey, parseMoney, qty as fmtQty } from "../format.ts";
 import { useT } from "../i18n.ts";
 import type { AppContextValue } from "../App.tsx";
+import { printSale, type PrinterSettingsView } from "../print.ts";
 
 interface CartLine {
   productId: string;
@@ -302,7 +303,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             <div className="alert ok">
               Vente enregistrée. {t("change")} : <strong>{money(done.sale.changeMinor, ctx.currency)}</strong>
             </div>
-            <ReceiptActions ctx={ctx} saleId={done.sale.id} text={done.receipt} />
+            <ReceiptActions ctx={ctx} saleId={done.sale.id} text={done.receipt} autoPrint />
             <div className="row" style={{ marginTop: 12 }}>
               <button className="primary big grow" autoFocus onClick={() => { setDone(null); searchRef.current?.focus(); }}>{t("newSale")}</button>
             </div>
@@ -337,34 +338,46 @@ function QuickCreate({ code, onCreated }: { code: string; onCreated: (p: Product
   );
 }
 
-export function ReceiptActions({ ctx, saleId, text }: { ctx: AppContextValue; saleId: string; text: string }) {
+export function ReceiptActions({ ctx, saleId, text, autoPrint = false, onPrinted }: { ctx: AppContextValue; saleId: string; text: string; autoPrint?: boolean; onPrinted?: () => void }) {
   const { t } = useT();
-  const [status, setStatus] = useState<string | null>(null);
-  const printNow = async () => {
-    const jobs = await get<{ id: string; saleId: string | null; text: string }[]>("/print/jobs").catch(() => []);
-    const job = jobs.find((j) => j.saleId === saleId);
-    let result: { ok: boolean; error?: string };
-    if (window.thunder?.printText) result = await window.thunder.printText(text);
-    else {
-      const w = window.open("", "_blank", "width=420,height=640");
-      if (w) {
-        w.document.write(`<pre style="font: 13px/1.3 Consolas, monospace">${text.replace(/</g, "&lt;")}</pre>`);
-        w.document.close();
-        w.focus();
-        w.print();
-        result = { ok: true };
-      } else result = { ok: false, error: "fenêtre d'impression bloquée" };
+  const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const started = useRef(false);
+
+  const run = async (reprint: boolean) => {
+    setBusy(true);
+    try {
+      const r = await printSale(saleId, { reprint });
+      setStatus(r);
+      onPrinted?.();
+    } catch (e) {
+      setStatus({ ok: false, message: describeError(e) });
+    } finally {
+      setBusy(false);
+      await ctx.refreshSession();
     }
-    if (job) await post(`/print/jobs/${job.id}/result`, result).catch(() => undefined);
-    setStatus(result.ok ? t("printed") : `${t("printFailed")} : ${result.error ?? ""}`);
-    await ctx.refreshSession();
   };
+
+  useEffect(() => {
+    if (!autoPrint || started.current) return;
+    started.current = true;
+    // Impression automatique seulement si une imprimante est configurée (sinon la boîte de dialogue gênerait la vente suivante).
+    get<PrinterSettingsView>("/settings/printer")
+      .then((s) => {
+        if (s.transport !== "none" && s.autoPrint) void run(false);
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoPrint, saleId]);
+
   return (
     <div className="stack">
       <div className="receipt">{text}</div>
+      {status && <div className={`alert ${status.ok ? "ok" : "error"}`}>{status.message}</div>}
       <div className="row">
-        <button onClick={() => void printNow()}>{t("print")}</button>
-        {status && <span className="muted">{status}</span>}
+        <button disabled={busy} onClick={() => void run(false)}>{status && !status.ok ? t("retryPrint") : t("print")}</button>
+        {ctx.can("sale.reprint") && <button disabled={busy} onClick={() => void run(true)}>{t("reprint")}</button>}
+        {busy && <span className="muted">Impression…</span>}
       </div>
     </div>
   );

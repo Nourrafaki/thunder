@@ -90,7 +90,6 @@ export function Sales({ ctx }: { ctx: AppContextValue }) {
           <div className="card">
             <div className="row">
               <h2 className="grow">{selected.number}</h2>
-              {ctx.can("sale.reprint") && <button onClick={() => void post(`/sales/${selected.id}/reprint`).then(() => setReceipt((r) => r)).then(() => ctx.refreshSession())}>{t("reprint")}</button>}
               {ctx.can("sale.return") && selected.kind === "sale" && <button className="danger" onClick={() => setReturning(!returning)}>{t("returnSale")}</button>}
             </div>
             {selected.originalNumber && <p className="muted">Réf. vente {selected.originalNumber} · {selected.reason}</p>}
@@ -118,7 +117,7 @@ export function Sales({ ctx }: { ctx: AppContextValue }) {
                 {!ctx.session && <div className="alert warn">{t("noSession")}</div>}
               </div>
             ) : (
-              <ReceiptActions ctx={ctx} saleId={selected.id} text={receipt} />
+              <ReceiptActions ctx={ctx} saleId={selected.id} text={receipt} onPrinted={() => void load()} />
             )}
           </div>
         )}

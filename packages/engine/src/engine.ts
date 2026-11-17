@@ -6,6 +6,7 @@ import { CatalogService } from "./catalog.js";
 import { systemClock, type Clock, type EngineActor, type EngineDeps } from "./context.js";
 import { ReportsService } from "./reports.js";
 import { SalesService } from "./sales.js";
+import { SettingsService } from "./settings.js";
 import { StockService } from "./stock.js";
 
 export interface EngineOptions {
@@ -25,6 +26,7 @@ export class Engine {
   readonly sales: SalesService;
   readonly stock: StockService;
   readonly reports: ReportsService;
+  readonly settings: SettingsService;
   private readonly deps: EngineDeps;
 
   constructor(options: EngineOptions) {
@@ -33,7 +35,8 @@ export class Engine {
     this.auth = new AuthService(this.deps);
     this.catalog = new CatalogService(this.deps);
     this.cash = new CashService(this.deps);
-    this.sales = new SalesService(this.deps, this.cash);
+    this.settings = new SettingsService(this.deps);
+    this.sales = new SalesService(this.deps, this.cash, this.settings);
     this.stock = new StockService(this.deps);
     this.reports = new ReportsService(this.deps);
   }
@@ -76,6 +79,14 @@ export class Engine {
     const pending = (this.db.prepare("SELECT COUNT(*) AS n FROM outbox_event WHERE acked_at IS NULL").get() as { n: number }).n;
     const failed = (this.db.prepare("SELECT COUNT(*) AS n FROM print_job WHERE status = 'failed'").get() as { n: number }).n;
     return { ok: integrity.ok, integrity: integrity.messages, pendingOutbox: pending, failedPrintJobs: failed };
+  }
+
+  /** Ouverture manuelle du tiroir (sans vente) : droit caisse requis et trace dans le journal. */
+  recordDrawerOpen(actor: EngineActor, reason: string): void {
+    requirePermission(actor, "cash.movement");
+    this.db
+      .prepare("INSERT INTO audit_event (id, tenant_id, branch_id, terminal_id, user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, 'cash.drawer_opened', 'terminal', ?, ?, ?)")
+      .run(crypto.randomUUID(), actor.tenantId, actor.branchId, actor.terminalId, actor.userId, actor.terminalId, JSON.stringify({ reason }), this.deps.clock.now().toISOString());
   }
 
   close(): void {

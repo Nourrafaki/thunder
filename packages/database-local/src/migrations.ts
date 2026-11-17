@@ -379,5 +379,12 @@ CREATE TABLE theme (
   created_at TEXT NOT NULL
 ) STRICT;
 `
+  },
+  {
+    version: 5,
+    name: "reglages-poste",
+    sql: `
+ALTER TABLE terminal ADD COLUMN settings_json TEXT NOT NULL DEFAULT '{}';
+`
   }
 ];

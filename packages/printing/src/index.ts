@@ -94,53 +94,94 @@ function wrap(text: string, width: number): string[] {
   return out;
 }
 
-export function renderReceiptText(data: ReceiptData, template: ReceiptTemplate = DEFAULT_TEMPLATE): string {
+/**
+ * Ligne structurée d'un ticket : la même mise en page sert au rendu texte (aperçu),
+ * à l'encodage ESC/POS texte et au rendu image (arabe, logo).
+ */
+export type ReceiptLine =
+  | { kind: "text"; text: string; align: "start" | "center"; bold?: boolean; tall?: boolean }
+  | { kind: "pair"; left: string; right: string; bold?: boolean; tall?: boolean }
+  | { kind: "rule" }
+  | { kind: "feed"; lines: number };
+
+export interface ReceiptLayout {
+  paperWidthMm: 58 | 80;
+  columns: number;
+  rtl: boolean;
+  lines: ReceiptLine[];
+}
+
+export function layoutReceipt(data: ReceiptData, template: ReceiptTemplate = DEFAULT_TEMPLATE): ReceiptLayout {
   const width = columnsFor(template.paperWidthMm);
   const lang = data.lang ?? "fr";
-  const sep = "-".repeat(width);
-  const out: string[] = [];
   const t = (fr: string, ar: string) => (lang === "ar" ? ar : fr);
+  const out: ReceiptLine[] = [];
+  const text = (s: string, align: "start" | "center" = "start", extra: { bold?: boolean; tall?: boolean } = {}) =>
+    out.push({ kind: "text", text: s, align, ...extra });
+  const pair = (left: string, right: string, extra: { bold?: boolean; tall?: boolean } = {}) => out.push({ kind: "pair", left, right, ...extra });
 
-  if (template.header.businessName) out.push(center(template.header.businessName, width));
-  for (const l of template.header.lines) out.push(center(substitute(l, data), width));
-  out.push(sep);
-  if (data.isDuplicate) out.push(center(`*** ${t("DUPLICATA", "نسخة")} ***`, width));
-  if (data.kind === "return") out.push(center(`*** ${t("RETOUR", "إرجاع")} ***`, width));
+  if (template.header.businessName) text(template.header.businessName, "center", { bold: true, tall: true });
+  for (const l of template.header.lines) for (const w of wrap(substitute(l, data), width)) text(w, "center");
+  out.push({ kind: "rule" });
+  if (data.isDuplicate) text(`*** ${t("DUPLICATA", "نسخة")} ***`, "center", { bold: true });
+  if (data.kind === "return") text(`*** ${t("RETOUR", "إرجاع")} ***`, "center", { bold: true });
   const ticketLabel = `${t("Ticket", "تذكرة")} ${data.number}`;
   const dateLabel = formatDate(data.dateIso);
-  if (ticketLabel.length + dateLabel.length + 1 <= width) out.push(padBoth(ticketLabel, dateLabel, width));
-  else out.push(ticketLabel, dateLabel);
-  if (data.originalNumber) out.push(`${t("Réf. vente", "مرجع البيع")} ${data.originalNumber}`);
-  out.push(`${t("Caisse", "الصندوق")}: ${data.terminalName}`);
-  if (template.showCashier) out.push(`${t("Caissier", "أمين الصندوق")}: ${data.cashierName}`);
-  out.push(sep);
+  if (ticketLabel.length + dateLabel.length + 1 <= width) pair(ticketLabel, dateLabel);
+  else {
+    text(ticketLabel);
+    text(dateLabel);
+  }
+  if (data.originalNumber) text(`${t("Réf. vente", "مرجع البيع")} ${data.originalNumber}`);
+  text(`${t("Caisse", "الصندوق")}: ${data.terminalName}`);
+  if (template.showCashier) text(`${t("Caissier", "أمين الصندوق")}: ${data.cashierName}`);
+  out.push({ kind: "rule" });
 
   for (const line of data.lines) {
     const amount = fmtAmount(line.netMinor);
     const labelLines = wrap(line.label, width - amount.length - 1);
-    out.push(padBoth(labelLines[0] ?? "", amount, width));
-    for (const extra of labelLines.slice(1)) out.push(extra);
+    pair(labelLines[0] ?? "", amount);
+    for (const extra of labelLines.slice(1)) text(extra);
     const detail = `  ${fmtQty(line.qtyMilli)} x ${fmtAmount(line.unitPriceMinor)}`;
     const disc = line.discountMinor ? `  ${t("remise", "خصم")} -${fmtAmount(line.discountMinor)}` : "";
-    out.push(detail + disc);
-    if (template.showEmployee && line.performerName) out.push(`  ${t("par", "بواسطة")} ${line.performerName}`);
+    text(detail + disc);
+    if (template.showEmployee && line.performerName) text(`  ${t("par", "بواسطة")} ${line.performerName}`);
   }
-  out.push(sep);
+  out.push({ kind: "rule" });
   if (data.totals.discountMinor > 0) {
-    out.push(padBoth(t("Sous-total", "المجموع الفرعي"), fmtAmount(data.totals.grossMinor), width));
-    out.push(padBoth(t("Remises", "الخصومات"), `-${fmtAmount(data.totals.discountMinor)}`, width));
+    pair(t("Sous-total", "المجموع الفرعي"), fmtAmount(data.totals.grossMinor));
+    pair(t("Remises", "الخصومات"), `-${fmtAmount(data.totals.discountMinor)}`);
   }
-  out.push(padBoth(`${t("TOTAL", "المجموع")} ${data.currency}`, fmtAmount(data.totals.totalMinor), width));
-  out.push(padBoth(t("dont taxes", "منها ضرائب"), fmtAmount(data.totals.taxMinor), width));
-  out.push(sep);
+  pair(`${t("TOTAL", "المجموع")} ${data.currency}`, fmtAmount(data.totals.totalMinor), { bold: true, tall: true });
+  pair(t("dont taxes", "منها ضرائب"), fmtAmount(data.totals.taxMinor));
+  out.push({ kind: "rule" });
   for (const p of data.payments) {
     const label = METHOD_LABELS[p.method]?.[lang] ?? p.method;
-    out.push(padBoth(label, fmtAmount(p.amountMinor), width));
+    pair(label, fmtAmount(p.amountMinor));
   }
-  if (data.changeMinor > 0) out.push(padBoth(t("Rendu", "الباقي"), fmtAmount(data.changeMinor), width));
-  out.push(sep);
-  for (const l of template.footer.lines) for (const w of wrap(substitute(l, data), width)) out.push(center(w, width));
-  return out.join("\n") + "\n";
+  if (data.changeMinor > 0) pair(t("Rendu", "الباقي"), fmtAmount(data.changeMinor), { bold: true });
+  out.push({ kind: "rule" });
+  for (const l of template.footer.lines) for (const w of wrap(substitute(l, data), width)) text(w, "center");
+  return { paperWidthMm: template.paperWidthMm, columns: width, rtl: lang === "ar", lines: out };
+}
+
+/** Rendu texte d'une ligne structurée sur `width` colonnes. */
+export function lineToText(line: ReceiptLine, width: number): string[] {
+  switch (line.kind) {
+    case "text":
+      return [line.align === "center" ? center(line.text, width) : line.text.slice(0, width)];
+    case "pair":
+      return [padBoth(line.left, line.right, width)];
+    case "rule":
+      return ["-".repeat(width)];
+    case "feed":
+      return Array.from({ length: line.lines }, () => "");
+  }
+}
+
+export function renderReceiptText(data: ReceiptData, template: ReceiptTemplate = DEFAULT_TEMPLATE): string {
+  const layout = layoutReceipt(data, template);
+  return layout.lines.flatMap((l) => lineToText(l, layout.columns)).join("\n") + "\n";
 }
 
 function substitute(text: string, data: ReceiptData): string {
@@ -155,3 +196,5 @@ function formatDate(iso: string): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+export * from "./escpos.js";
