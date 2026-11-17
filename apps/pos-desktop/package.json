@@ -1,0 +1,31 @@
+{
+  "name": "@thunder/pos-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "electron:dev": "cross-env THUNDER_DEV_URL=http://localhost:5173 electron .",
+    "electron:start": "electron ."
+  },
+  "dependencies": {
+    "@thunder/contracts": "0.1.0",
+    "@thunder/domain": "0.1.0",
+    "@thunder/engine": "0.1.0",
+    "@thunder/printing": "0.1.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.1",
+    "@vitejs/plugin-react": "5.1.0",
+    "cross-env": "10.1.0",
+    "electron": "39.2.1",
+    "vite": "7.1.12"
+  }
+}

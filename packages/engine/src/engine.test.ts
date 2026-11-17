@@ -1,0 +1,339 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { renderReceiptText } from "@thunder/printing";
+import { Engine } from "./engine.js";
+import type { EngineActor } from "./context.js";
+
+let engine: Engine;
+let owner: EngineActor;
+let cashier: EngineActor;
+let terminalId: string;
+let shampoo: string;
+let coffee: string;
+let haircut: string;
+let amineEmployeeId: string;
+
+const key = (() => {
+  let n = 0;
+  return () => `test-key-${++n}-${Date.now()}`;
+})();
+
+function freshEngine(path = ":memory:"): Engine {
+  const e = new Engine({ databasePath: path });
+  const ids = e.auth.setup({
+    tenantName: "Épicerie Test",
+    activity: "retail",
+    currency: "MAD",
+    country: "MA",
+    timezone: "Africa/Casablanca",
+    branchName: "Boutique",
+    branchCode: "S1",
+    terminalName: "Caisse 1",
+    terminalCode: "C1",
+    owner: { displayName: "Amine", username: "amine", pin: "1234" }
+  });
+  terminalId = ids.terminalId;
+  return e;
+}
+
+beforeEach(() => {
+  engine = freshEngine();
+  owner = engine.auth.loginWithPin("amine", "1234", terminalId);
+  amineEmployeeId = owner.employeeId!;
+  engine.auth.createUser(owner, { displayName: "Sara", username: "sara", pin: "2222", roleCodes: ["cashier"] });
+  cashier = engine.auth.loginWithPin("sara", "2222", terminalId);
+  shampoo = engine.catalog.upsertProduct(owner, { name: "Sunsilk 180 ml", priceMinor: 1400, taxRateBp: 2000, barcodes: ["6221155025302"], costMinor: 1100, stockThresholdMilli: 2000 }).id;
+  coffee = engine.catalog.upsertProduct(owner, { name: "Café Tiger", priceMinor: 2000, taxRateBp: 2000, barcodes: ["6111251841251"], isFavorite: true }).id;
+  haircut = engine.catalog.upsertProduct(owner, { name: "Coupe homme", kind: "service", priceMinor: 20000, taxRateBp: 0, trackStock: false }).id;
+  engine.stock.adjust(owner, { productId: shampoo, qtyMilli: 10000, kind: "receipt", reason: "réception initiale" });
+  engine.stock.adjust(owner, { productId: coffee, qtyMilli: 1000, kind: "receipt", reason: "réception initiale" });
+});
+
+afterEach(() => engine.close());
+
+describe("authentification", () => {
+  it("refuse un mauvais PIN et verrouille après 5 essais", () => {
+    for (let i = 0; i < 5; i++) expect(() => engine.auth.loginWithPin("sara", "0000", terminalId)).toThrow();
+    expect(() => engine.auth.loginWithPin("sara", "2222", terminalId)).toThrow(/verrouillé/);
+  });
+  it("construit les droits depuis les rôles", () => {
+    expect(cashier.permissions.has("sale.create")).toBe(true);
+    expect(cashier.permissions.has("sale.return")).toBe(false);
+    expect(cashier.maxLineDiscountBp).toBe(1000);
+  });
+});
+
+describe("catalogue", () => {
+  it("scan d'un article connu", () => {
+    const r = engine.catalog.scan(cashier, "6221155025302");
+    expect(r.product.id).toBe(shampoo);
+    expect(r.product.stockMilli).toBe(10000);
+    expect(r.product.costMinor).toBeNull(); // coût masqué au caissier
+  });
+  it("code inconnu : aucun produit inventé, création soumise aux droits", () => {
+    expect(() => engine.catalog.scan(cashier, "0000000000000")).toThrow(/inconnu/);
+    try {
+      engine.catalog.scan(cashier, "0000000000000");
+    } catch (e) {
+      expect((e as { details?: { canCreate: boolean } }).details?.canCreate).toBe(false);
+    }
+  });
+  it("recherche unique : code exact prioritaire, sinon tolérance aux accents", () => {
+    expect(engine.catalog.search(cashier, "6111251841251").exact).toBe(true);
+    const r = engine.catalog.search(cashier, "cafe tiger");
+    expect(r.exact).toBe(false);
+    expect(r.products.map((p) => p.id)).toEqual([coffee]);
+  });
+  it("refuse un code-barres en double", () => {
+    expect(() => engine.catalog.upsertProduct(owner, { name: "Autre", priceMinor: 100, barcodes: ["6221155025302"] })).toThrow(/déjà attribué/);
+  });
+  it("import : aperçu avec erreurs et doublons, puis import définitif", () => {
+    const rows = [
+      { name: "Lait 1L", barcode: "6111000000001", price: "7,50", taxRate: "0", category: "Frais", stock: "12" },
+      { name: "Doublon catalogue", barcode: "6221155025302", price: "10" },
+      { name: "Prix invalide", barcode: "6111000000002", price: "abc" }
+    ];
+    const preview = engine.catalog.importPreview(owner, rows);
+    expect(preview.errors).toHaveLength(1);
+    expect(preview.toSkip).toBe(1);
+    expect(() => engine.catalog.importCommit(owner, rows)).toThrow(/corriger/);
+    const result = engine.catalog.importCommit(owner, rows.slice(0, 2));
+    expect(result.imported).toBe(1);
+    const lait = engine.catalog.search(owner, "6111000000001").products[0]!;
+    expect(lait.priceMinor).toBe(750);
+    expect(lait.stockMilli).toBe(12000);
+    expect(lait.categoryName).toBe("Frais");
+    expect(() => engine.catalog.importPreview(cashier, rows)).toThrow(/catalog.import/);
+  });
+});
+
+describe("caisse et vente", () => {
+  it("refuse d'encaisser sans session ouverte", () => {
+    expect(() =>
+      engine.sales.complete(cashier, { idempotencyKey: key(), lines: [{ productId: coffee, qtyMilli: 1000 }], payments: [{ method: "cash", amountMinor: 2000 }] })
+    ).toThrow(/session/);
+  });
+
+  it("vente espèces avec rendu, stock, ticket et outbox dans une même transaction", () => {
+    engine.cash.open(cashier, { openingMinor: 50000 });
+    const { sale } = engine.sales.complete(cashier, {
+      idempotencyKey: key(),
+      lines: [{ productId: shampoo, qtyMilli: 2000 }, { productId: coffee, qtyMilli: 1000 }],
+      payments: [{ method: "cash", amountMinor: 5000 }]
+    });
+    expect(sale.number).toBe("S1-C1-000001");
+    expect(sale.totals.totalMinor).toBe(4800);
+    expect(sale.changeMinor).toBe(200);
+    expect(sale.paidMinor).toBe(4800);
+    expect(sale.payments).toEqual([expect.objectContaining({ method: "cash", amountMinor: 4800 })]);
+    expect(sale.lines[0]?.performerEmployeeId).toBe(cashier.employeeId);
+    expect(engine.catalog.get(cashier, shampoo).stockMilli).toBe(8000);
+    expect(engine.catalog.get(cashier, coffee).stockMilli).toBe(0);
+    expect(engine.outboxPending(cashier).map((e) => e.type)).toContain("sale.completed");
+    const jobs = engine.sales.pendingPrintJobs(cashier);
+    expect(jobs).toHaveLength(1);
+    const text = renderReceiptText(jobs[0]!.payload.data, jobs[0]!.payload.template);
+    expect(text).toContain("S1-C1-000001");
+    expect(text).toContain("Épicerie Test");
+    expect(text).toContain("50.00"); // espèces reçues
+    expect(text).toContain("2.00"); // rendu
+  });
+
+  it("recette §13 : le même événement envoyé 3 fois ne crée qu'une vente et un seul effet de stock", () => {
+    engine.cash.open(cashier, { openingMinor: 0 });
+    const cmd = { idempotencyKey: key(), lines: [{ productId: shampoo, qtyMilli: 1000 }], payments: [{ method: "cash" as const, amountMinor: 1400 }] };
+    const a = engine.sales.complete(cashier, cmd);
+    const b = engine.sales.complete(cashier, cmd);
+    const c = engine.sales.complete(cashier, cmd);
+    expect(a.replayed).toBe(false);
+    expect(b.replayed).toBe(true);
+    expect(c.sale.id).toBe(a.sale.id);
+    expect(engine.sales.list(cashier)).toHaveLength(1);
+    expect(engine.catalog.get(cashier, shampoo).stockMilli).toBe(9000);
+  });
+
+  it("recette §13 : remise interdite refusée dans le moteur, pas seulement dans l'interface", () => {
+    engine.cash.open(cashier, { openingMinor: 0 });
+    expect(() =>
+      engine.sales.complete(cashier, { idempotencyKey: key(), lines: [{ productId: coffee, qtyMilli: 1000, discount: { kind: "percent", value: 2000 } }], payments: [{ method: "cash", amountMinor: 2000 }] })
+    ).toThrow(/plafond/);
+    expect(() =>
+      engine.sales.complete(cashier, { idempotencyKey: key(), lines: [{ productId: coffee, qtyMilli: 1000 }], ticketDiscount: { kind: "fixed", value: 100 }, payments: [{ method: "cash", amountMinor: 2000 }] })
+    ).toThrow(/sale.discount.ticket/);
+    const ok = engine.sales.complete(cashier, { idempotencyKey: key(), lines: [{ productId: coffee, qtyMilli: 1000, discount: { kind: "percent", value: 1000, reason: "fidélité" } }], payments: [{ method: "cash", amountMinor: 1800 }] });
+    expect(ok.sale.totals.totalMinor).toBe(1800);
+  });
+
+  it("refuse un paiement incomplet et un rendu sur carte", () => {
+    engine.cash.open(cashier, { openingMinor: 0 });
+    expect(() => engine.sales.complete(cashier, { idempotencyKey: key(), lines: [{ productId: coffee, qtyMilli: 1000 }], payments: [{ method: "cash", amountMinor: 1000 }] })).toThrow(/incomplet/);
+    expect(() => engine.sales.complete(cashier, { idempotencyKey: key(), lines: [{ productId: coffee, qtyMilli: 1000 }], payments: [{ method: "card_terminal", amountMinor: 2500 }] })).toThrow(/espèces/);
+  });
+
+  it("recette §13 : fond 500 + ventes espèces 800 − sortie 100 ; compté 1 180 → écart −20", () => {
+    engine.cash.open(cashier, { openingMinor: 50000 });
+    engine.sales.complete(cashier, { idempotencyKey: key(), lines: [{ productId: haircut, qtyMilli: 4000 }], payments: [{ method: "cash", amountMinor: 80000 }] });
+    engine.cash.movement(cashier, { kind: "out", amountMinor: 10000, reason: "achat fournitures" });
+    const closed = engine.cash.close(cashier, { countedMinor: 118000, comment: "écart à examiner" });
+    expect(closed.expectedMinor).toBe(120000);
+    expect(closed.varianceMinor).toBe(-2000);
+    expect(closed.status).toBe("closed");
+    expect(engine.cash.current(cashier)).toBeNull();
+    expect(() => engine.cash.history(cashier)).toThrow(/cash.view_history/);
+    expect(engine.cash.history(owner)).toHaveLength(1);
+  });
+
+  it("une seule session ouverte par poste", () => {
+    engine.cash.open(cashier, { openingMinor: 0 });
+    expect(() => engine.cash.open(owner, { openingMinor: 0 })).toThrow(/déjà ouverte/);
+  });
+
+  it("panier en attente puis reprise", () => {
+    const { id } = engine.sales.holdCart(cashier, { label: "client bleu", cart: { lines: [{ productId: coffee, qtyMilli: 2000 }] } });
+    expect(engine.sales.listHeld(cashier)).toHaveLength(1);
+    const cart = engine.sales.takeHeld(cashier, id) as { lines: { qtyMilli: number }[] };
+    expect(cart.lines[0]?.qtyMilli).toBe(2000);
+    expect(engine.sales.listHeld(cashier)).toHaveLength(0);
+  });
+});
+
+describe("retours et montants par employé", () => {
+  it("recette §5.4.1 : Amine réalise 200, Sara encaisse 200, Youssef rembourse 50", () => {
+    engine.auth.createUser(owner, { displayName: "Youssef", username: "youssef", pin: "3333", roleCodes: ["branch_manager"] });
+    const youssef = engine.auth.loginWithPin("youssef", "3333", terminalId);
+    engine.cash.open(cashier, { openingMinor: 0 });
+    const { sale } = engine.sales.complete(cashier, {
+      idempotencyKey: key(),
+      lines: [{ productId: haircut, qtyMilli: 1000, performerEmployeeId: amineEmployeeId }],
+      payments: [{ method: "cash", amountMinor: 20000 }]
+    });
+    // retour partiel de 50 MAD (le quart de la prestation) par Youssef
+    expect(() => engine.sales.returnSale(cashier, { idempotencyKey: key(), originalSaleId: sale.id, lines: [{ saleLineId: sale.lines[0]!.id, qtyMilli: 250 }], refundMethod: "cash", reason: "geste commercial" })).toThrow(/sale.return/);
+    const ret = engine.sales.returnSale(youssef, { idempotencyKey: key(), originalSaleId: sale.id, lines: [{ saleLineId: sale.lines[0]!.id, qtyMilli: 250 }], refundMethod: "cash", reason: "geste commercial" });
+    expect(ret.sale.kind).toBe("return");
+    expect(ret.sale.totals.totalMinor).toBe(-5000);
+    expect(ret.sale.originalNumber).toBe(sale.number);
+
+    const report = engine.reports.employeeAmounts(owner, { from: "2000-01-01T00:00:00.000Z", to: "2100-01-01T00:00:00.000Z" });
+    const amine = report.revenue.find((r) => r.employeeId === amineEmployeeId)!;
+    expect(amine.inclTaxMinor).toBe(15000);
+    expect(report.collections.find((c) => c.cashierUserId === cashier.userId)?.grossMinor).toBe(20000);
+    expect(report.collections.find((c) => c.cashierUserId === youssef.userId)?.refundsMinor).toBe(5000);
+    expect(report.companyNetCollectionsMinor).toBe(15000);
+    expect(report.companyRevenueInclTaxMinor).toBe(15000);
+
+    // un caissier ne voit que ses propres résultats
+    const own = engine.reports.employeeAmounts(cashier, report);
+    expect(own.revenue.every((r) => r.employeeId === cashier.employeeId)).toBe(true);
+    expect(own.collections.every((c) => c.cashierUserId === cashier.userId)).toBe(true);
+
+    // la caisse reflète le remboursement en espèces
+    const session = engine.cash.current(cashier)!;
+    expect(session.figures.cashSalesMinor).toBe(20000);
+    expect(session.figures.cashRefundsMinor).toBe(5000);
+  });
+
+  it("retour partiel : stock et quantités cohérents, pas de dépassement, idempotent", () => {
+    engine.cash.open(owner, { openingMinor: 0 });
+    const { sale } = engine.sales.complete(owner, { idempotencyKey: key(), lines: [{ productId: shampoo, qtyMilli: 3000 }], payments: [{ method: "cash", amountMinor: 4200 }] });
+    const line = sale.lines[0]!;
+    const k = key();
+    const r1 = engine.sales.returnSale(owner, { idempotencyKey: k, originalSaleId: sale.id, lines: [{ saleLineId: line.id, qtyMilli: 1000 }], refundMethod: "cash", reason: "défaut" });
+    const r2 = engine.sales.returnSale(owner, { idempotencyKey: k, originalSaleId: sale.id, lines: [{ saleLineId: line.id, qtyMilli: 1000 }], refundMethod: "cash", reason: "défaut" });
+    expect(r2.replayed).toBe(true);
+    expect(r1.sale.totals.totalMinor).toBe(-1400);
+    expect(engine.catalog.get(owner, shampoo).stockMilli).toBe(8000);
+    expect(engine.sales.get(owner, sale.id).lines[0]?.returnedQtyMilli).toBe(1000);
+    expect(() => engine.sales.returnSale(owner, { idempotencyKey: key(), originalSaleId: sale.id, lines: [{ saleLineId: line.id, qtyMilli: 2500 }], refundMethod: "cash", reason: "trop" })).toThrow(/supérieure/);
+    const rest = engine.sales.returnSale(owner, { idempotencyKey: key(), originalSaleId: sale.id, lines: [{ saleLineId: line.id, qtyMilli: 2000 }], refundMethod: "cash", reason: "reste" });
+    expect(rest.sale.totals.totalMinor).toBe(-2800);
+  });
+
+  it("prestation partagée 60/40 attribuée sans doublon", () => {
+    engine.cash.open(owner, { openingMinor: 0 });
+    engine.sales.complete(owner, {
+      idempotencyKey: key(),
+      lines: [{ productId: haircut, qtyMilli: 1000, shares: [{ employeeId: amineEmployeeId, shareBp: 6000 }, { employeeId: cashier.employeeId!, shareBp: 4000 }] }],
+      payments: [{ method: "cash", amountMinor: 20000 }]
+    });
+    const report = engine.reports.employeeAmounts(owner, { from: "2000-01-01T00:00:00.000Z", to: "2100-01-01T00:00:00.000Z" });
+    expect(report.revenue.find((r) => r.employeeId === amineEmployeeId)?.inclTaxMinor).toBe(12000);
+    expect(report.revenue.find((r) => r.employeeId === cashier.employeeId)?.inclTaxMinor).toBe(8000);
+    expect(report.companyRevenueInclTaxMinor).toBe(20000);
+  });
+
+  it("synthèse journalière", () => {
+    engine.cash.open(owner, { openingMinor: 0 });
+    engine.sales.complete(owner, { idempotencyKey: key(), lines: [{ productId: coffee, qtyMilli: 1000 }], payments: [{ method: "card_terminal", amountMinor: 2000 }] });
+    engine.sales.complete(owner, { idempotencyKey: key(), lines: [{ productId: shampoo, qtyMilli: 1000 }], payments: [{ method: "cash", amountMinor: 1400 }] });
+    const s = engine.reports.summary(owner, { from: "2000-01-01T00:00:00.000Z", to: "2100-01-01T00:00:00.000Z" });
+    expect(s.salesCount).toBe(2);
+    expect(s.netRevenueMinor).toBe(3400);
+    expect(s.byMethod).toEqual([{ method: "card_terminal", netMinor: 2000 }, { method: "cash", netMinor: 1400 }]);
+    expect(s.topProducts[0]?.productId).toBe(coffee);
+    expect(() => engine.reports.summary(cashier, s)).toThrow(/reports.team/);
+  });
+});
+
+describe("impression et stock", () => {
+  it("imprimante en panne : vente conservée, échec visible, réessai sans nouvelle vente, réimpression = duplicata", () => {
+    engine.cash.open(owner, { openingMinor: 0 });
+    const { sale } = engine.sales.complete(owner, { idempotencyKey: key(), lines: [{ productId: coffee, qtyMilli: 1000 }], payments: [{ method: "cash", amountMinor: 2000 }] });
+    const job = engine.sales.pendingPrintJobs(owner)[0]!;
+    engine.sales.markPrintJob(owner, job.id, { ok: false, error: "imprimante déconnectée" });
+    expect(engine.sales.get(owner, sale.id).printStatus).toBe("failed");
+    expect(engine.health().failedPrintJobs).toBe(1);
+    expect(engine.sales.pendingPrintJobs(owner)[0]?.lastError).toContain("déconnectée");
+    engine.sales.markPrintJob(owner, job.id, { ok: true });
+    expect(engine.sales.get(owner, sale.id).printStatus).toBe("printed");
+    expect(engine.sales.list(owner)).toHaveLength(1);
+    engine.sales.reprint(owner, sale.id);
+    const dup = engine.sales.pendingPrintJobs(owner)[0]!;
+    expect(dup.isDuplicate).toBe(true);
+    expect(renderReceiptText(dup.payload.data, dup.payload.template)).toContain("DUPLICATA");
+  });
+
+  it("alertes de seuil et mouvements tracés", () => {
+    engine.cash.open(owner, { openingMinor: 0 });
+    engine.sales.complete(owner, { idempotencyKey: key(), lines: [{ productId: shampoo, qtyMilli: 9000 }], payments: [{ method: "cash", amountMinor: 12600 }] });
+    const low = engine.stock.levels(owner, { lowOnly: true });
+    expect(low.map((l) => l.productId)).toContain(shampoo);
+    expect(engine.stock.movements(owner, shampoo).map((m) => m.kind)).toEqual(["sale", "receipt"]);
+    expect(() => engine.stock.adjust(cashier, { productId: shampoo, qtyMilli: 1000, kind: "correction", reason: "x" })).toThrow(/stock.adjust/);
+  });
+});
+
+describe("persistance hors ligne", () => {
+  it("vente puis redémarrage : vente, paiement et événement en attente retrouvés", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "thunder-"));
+    const path = join(dir, "thunder.db");
+    const e1 = freshEngine(path);
+    const a = e1.auth.loginWithPin("amine", "1234", terminalId);
+    const p = e1.catalog.upsertProduct(a, { name: "Pain", priceMinor: 120 });
+    e1.cash.open(a, { openingMinor: 10000 });
+    const { sale } = e1.sales.complete(a, { idempotencyKey: "restart-key-0001", lines: [{ productId: p.id, qtyMilli: 2000 }], payments: [{ method: "cash", amountMinor: 240 }] });
+    const backupPath = join(dir, "backup.db");
+    const backup = await e1.backup(a, backupPath);
+    expect(backup.totalPages).toBeGreaterThan(0);
+    e1.close();
+
+    const e2 = new Engine({ databasePath: path });
+    const t = e2.auth.defaultTerminalId();
+    const again = e2.auth.loginWithPin("amine", "1234", t);
+    const found = e2.sales.get(again, sale.id);
+    expect(found.totals.totalMinor).toBe(240);
+    expect(found.payments).toHaveLength(1);
+    expect(e2.cash.current(again)?.figures.cashSalesMinor).toBe(240);
+    expect(e2.outboxPending(again).length).toBeGreaterThan(0);
+    expect(e2.sales.complete(again, { idempotencyKey: "restart-key-0001", lines: [{ productId: p.id, qtyMilli: 2000 }], payments: [{ method: "cash", amountMinor: 240 }] }).replayed).toBe(true);
+    e2.close();
+
+    const e3 = new Engine({ databasePath: backupPath });
+    expect(e3.health().ok).toBe(true);
+    expect(e3.sales.list(e3.auth.loginWithPin("amine", "1234", e3.auth.defaultTerminalId()))).toHaveLength(1);
+    e3.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+});

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+out/
+*.tsbuildinfo
+.vite/
+*.log
+.env
+.env.*
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/backups/
+coverage/
+.DS_Store
+Thumbs.db

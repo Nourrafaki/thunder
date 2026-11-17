@@ -1,0 +1,56 @@
+# Guide de développement
+
+## Commandes
+
+| Commande | Rôle |
+|---|---|
+| `npm install` | Installe tout le monorepo (workspaces) |
+| `npm test` | Tous les tests (vitest) |
+| `npm run typecheck` | Contrôle de type des paquets Node (`tsc -b`) |
+| `npm run typecheck -w @thunder/pos-desktop` | Contrôle de type de l'interface |
+| `npm run seed` | Base de démonstration (respecte `THUNDER_DATA_DIR`) ; `-- --aronium <products.xml>` pour importer un export Aronium |
+| `npm run dev:service` | Service local avec rechargement (`tsx watch`) |
+| `npm run dev:pos` | Interface Vite sur http://127.0.0.1:5173 |
+| `npm run electron:dev -w @thunder/pos-desktop` | Coquille Electron pointant sur Vite |
+| `npm run build -w @thunder/pos-desktop` | Build statique de l'interface dans `apps/pos-desktop/dist` |
+
+## Variables d'environnement du service
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `THUNDER_DATA_DIR` | `%LOCALAPPDATA%\Thunder\data` | Dossier des données (base, sauvegardes) |
+| `THUNDER_DB_PATH` | `<data>/thunder.db` | Fichier SQLite |
+| `THUNDER_BACKUP_DIR` | `<data>/backups` | Destination par défaut de `POST /backup` |
+| `THUNDER_HOST` / `THUNDER_PORT` | `127.0.0.1` / `7474` | Écoute locale uniquement |
+| `THUNDER_SESSION_TTL_MINUTES` | `720` | Durée de session glissante |
+
+Interface : `VITE_THUNDER_SERVICE_URL` (défaut `http://127.0.0.1:7474`) ; sous Electron, l'URL est transmise par le preload.
+
+## API locale (résumé)
+
+Toutes les routes sauf `/health`, `/setup/*`, `/auth/login`, `/auth/candidates` exigent `Authorization: Bearer <token>`.
+Erreurs : `{ code, message, details }` avec codes de `packages/contracts` (ex. `NO_OPEN_CASH_SESSION` → 409, `FORBIDDEN` → 403).
+
+- Auth : `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `GET/POST /users`, `GET /employees`
+- Catalogue : `GET /catalog/search?q=`, `GET /catalog/scan/:code`, `GET /catalog/favorites`, `GET/POST /catalog/products`, `GET /catalog/products/:id`, `GET/POST /catalog/categories`, `POST /catalog/import/preview|commit`
+- Caisse : `GET /cash/current`, `POST /cash/open|movement|close`, `GET /cash/history`, `GET /cash/sessions/:id`
+- Ventes : `POST /sales`, `POST /sales/return`, `GET /sales`, `GET /sales/:id`, `GET /sales/:id/receipt?duplicate=1&lang=ar`, `POST /sales/:id/reprint`, `POST /sales/hold`, `GET /sales/held`, `POST /sales/held/:id/take`
+- Impression : `GET /print/jobs`, `POST /print/jobs/:id/result`
+- Stock : `GET /stock/levels?low=1`, `GET /stock/movements/:productId`, `POST /stock/adjust`
+- Rapports : `GET /reports/employees?from&to`, `GET /reports/summary?from&to`
+- Technique : `GET /sync/outbox`, `POST /sync/outbox/ack`, `GET /audit`, `POST /backup`, `GET /health`
+
+## Tests de recette couverts automatiquement
+
+Scan connu / code inconnu, rejeu ×3 d'une vente (une seule vente, un seul effet de stock), remise interdite refusée par le moteur,
+fond 500 + 800 − 100 → écart −20, Amine/Sara/Youssef (200 / 200 / −50), prestation partagée 60/40, retour partiel borné,
+imprimante en panne sans nouvelle vente, duplicata, redémarrage hors ligne, sauvegarde cohérente restaurée, import avec doublons,
+verrouillage après 5 PIN erronés, isolation des droits (caissier vs gérant).
+
+## Prochain lot proposé
+
+1. Adaptateur d'impression ESC/POS (texte puis raster pour l'arabe/logo) et test sur l'imprimante XPrinter du poste.
+2. Éditeur de ticket/thème dans Paramètres (tables et versions déjà en place).
+3. Sauvegarde planifiée (15 min) vers support externe avec alerte si support absent ; restauration guidée.
+4. Empaquetage Electron + service (electron-builder, signature), installation reproductible.
+5. Portail du gérant en lecture via VPN, puis licence signée.

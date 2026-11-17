@@ -1,0 +1,68 @@
+# Décisions d'architecture — Thunder
+
+Journal des décisions prises au démarrage (16 novembre 2026). Les décisions du cahier des charges
+(architecture desktop sans hébergement, Electron + React + TypeScript, SQLite local) sont reprises telles quelles.
+
+## D1 — Monorepo npm workspaces, TypeScript strict, sources consommées directement
+
+Les paquets exposent `src/index.ts` (pas de build intermédiaire) ; Vite et tsx les consomment directement.
+`tsc -b` sert au contrôle de type. Un build de distribution (esbuild/electron-builder) viendra avec le lot « installation reproductible ».
+
+## D2 — Moteur métier séparé du service HTTP et de l'interface
+
+`@thunder/engine` est une bibliothèque pure (SQLite + domaine). Le service local (`apps/local-service`) l'expose
+en HTTP sur 127.0.0.1 ; l'interface (renderer Electron ou navigateur) n'accède jamais à la base.
+Avantages : le futur portail du gérant et l'agent IA réutilisent les mêmes services et les mêmes droits ;
+les tests du moteur tournent sans serveur ; plusieurs caisses passeront par une seule API locale (jamais un SQLite partagé).
+
+## D3 — better-sqlite3, WAL, synchronous=FULL, STRICT tables
+
+Transactions synchrones simples, performance suffisante pour 20 000 références. Les tables STRICT évitent
+les dérives de type. Le fichier reste sur disque local. Pour Electron, le service tourne dans un processus Node
+séparé (pas de recompilation native du renderer).
+
+## D4 — Argent : centimes entiers, quantités en millièmes, taux en points de base
+
+Jamais de flottants. Arrondi « demi vers le haut sur la valeur absolue » par ligne ; totaux = sommes de lignes.
+Remise ticket répartie au prorata des lignes, reste distribué centime par centime (aucun centime perdu).
+Taxe incluse par défaut (TTC, détail marocain) ; un prix HT est converti en TTC à la ligne.
+
+## D5 — Identité et droits
+
+Un utilisateur = compte individuel avec PIN (scrypt + sel), verrouillage 5 minutes après 5 échecs.
+Les rôles portent des plafonds de remise ligne/ticket ; le moteur refuse une remise au-delà du plafond,
+indépendamment de l'interface. Un `employee` distinct du `user` permet un intervenant sans compte de connexion.
+
+## D6 — Pilote mono-tenant, schéma multi-tenant
+
+Chaque table métier porte `tenant_id` et le moteur filtre systématiquement, mais une installation ne contient
+qu'une entreprise, un établissement et un terminal (commande `setup`). Le multi-établissement reste un lot ultérieur.
+
+## D7 — Paiements enregistrés nets du rendu
+
+Les lignes `payment` stockent les montants appliqués à la vente (somme = total). Le rendu est stocké sur la vente.
+Le ticket affiche « Espèces reçues » = espèces appliquées + rendu. La formule de caisse utilise directement les paiements.
+
+## D8 — Retours comme documents compensateurs
+
+Un retour est une `sale` de type `return` avec montants négatifs, liée à l'original ligne par ligne (`original_line_id`),
+même réalisateur et mêmes parts que la ligne d'origine (le CA attribué est corrigé), paiement négatif attribué au caissier
+qui rembourse. Impossible de retourner plus que le reste vendu. Dernière quantité = reste exact (pas de centime perdu).
+
+## D9 — Outbox et audit dès le premier lot
+
+Chaque écriture métier ajoute un événement `outbox_event` (jamais masqué dans l'interface) et un `audit_event`.
+La synchronisation vers un site central n'est pas requise par l'architecture desktop ; l'outbox sert de journal
+exportable et prépare un éventuel portail/consolidation.
+
+## D10 — Impression en deux temps
+
+La vente crée un `print_job` persistant avec la version du modèle et les données figées du ticket.
+L'impression (navigateur/Electron aujourd'hui, ESC/POS raster ensuite) marque le job `printed` ou `failed` ;
+un réessai ou un duplicata ne touche jamais la vente.
+
+## Hors périmètre volontaire de ce lot
+
+Portail distant (VPN), licence signée, sauvegardes planifiées vers support externe, éditeur de ticket/thème,
+modules restaurant/coiffure, agent IA, clients/fidélité, multi-caisses. Le schéma les prévoit (tables `receipt_template`,
+`theme`, `outbox_event`, `tenant/branch/terminal`).

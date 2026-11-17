@@ -1,0 +1,29 @@
+{
+  "name": "thunder",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Thunder — logiciel de caisse et de gestion multi-activité (desktop, hors ligne d'abord)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "tsc -b tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev:service": "npm run dev -w @thunder/local-service",
+    "dev:pos": "npm run dev -w @thunder/pos-desktop",
+    "seed": "npm run seed -w @thunder/local-service",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "tsx": "4.21.0",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}
