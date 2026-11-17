@@ -8,10 +8,11 @@ import {
   type SaleLineInput
 } from "@thunder/domain";
 import { completeSaleCommandSchema, holdCartCommandSchema, returnSaleCommandSchema, type CompleteSaleCommand } from "@thunder/contracts";
-import { DEFAULT_TEMPLATE, type ReceiptData, type ReceiptTemplate } from "@thunder/printing";
+import type { ReceiptData, ReceiptTemplate } from "@thunder/printing";
 import { audit, deviceOffsetMin, enqueueOutbox, iso, newId, notFound, type EngineActor, type EngineDeps } from "./context.js";
 import type { CashService } from "./cash.js";
 import type { SettingsService } from "./settings.js";
+import type { ReceiptService } from "./receipts.js";
 
 export interface SaleLineView {
   id: string;
@@ -87,7 +88,8 @@ export class SalesService {
   constructor(
     private readonly deps: EngineDeps,
     private readonly cash: CashService,
-    private readonly settings: SettingsService
+    private readonly settings: SettingsService,
+    private readonly receipts: ReceiptService
   ) {}
 
   get(actor: EngineActor, saleId: string): SaleView {
@@ -429,28 +431,25 @@ export class SalesService {
     };
   }
 
+  /** Modèle en service (versionné) ; voir ReceiptService. */
   activeTemplate(actor: EngineActor): ReceiptTemplate {
-    const row = this.deps.db
-      .prepare("SELECT body_json FROM receipt_template WHERE tenant_id = ? AND is_active = 1 AND (branch_id IS NULL OR branch_id = ?) ORDER BY branch_id DESC LIMIT 1")
-      .get(actor.tenantId, actor.branchId) as { body_json: string } | undefined;
-    if (row) return JSON.parse(row.body_json) as ReceiptTemplate;
-    const tenant = this.deps.db.prepare("SELECT name FROM tenant WHERE id = ?").get(actor.tenantId) as { name: string };
-    const branch = this.deps.db.prepare("SELECT address, phone FROM branch WHERE id = ?").get(actor.branchId) as { address: string | null; phone: string | null };
-    const lang = this.settings.printer(actor).receiptLang;
-    return {
-      ...DEFAULT_TEMPLATE,
-      header: { businessName: tenant.name, lines: [branch.address, branch.phone].filter((x): x is string => !!x) },
-      footer: { lines: [lang === "ar" ? "شكرا لزيارتكم" : "Merci de votre visite"] }
-    };
+    return this.receipts.activeTemplate(actor);
   }
 
   private enqueuePrintJob(actor: EngineActor, saleId: string, duplicate: boolean): string {
     const id = newId();
     const now = iso(this.deps.clock);
-    const printer = this.settings.printer(actor);
-    // Largeur du papier et langue figées au moment de la vente : une réimpression garde son contenu d'origine.
-    const template = { ...this.activeTemplate(actor), paperWidthMm: printer.paperWidthMm };
-    const payload = this.receiptData(actor, saleId, duplicate, printer.receiptLang);
+    // Modèle, largeur et langue sont figés au premier ticket de la vente : un duplicata reproduit
+    // l'original (§5.5 : aucun nouveau contenu appliqué silencieusement à un ancien ticket).
+    const original = duplicate
+      ? (this.deps.db
+          .prepare("SELECT payload_json FROM print_job WHERE sale_id = ? AND tenant_id = ? AND is_duplicate = 0 ORDER BY created_at, rowid LIMIT 1")
+          .get(saleId, actor.tenantId) as { payload_json: string } | undefined)
+      : undefined;
+    const originalPayload = original ? (JSON.parse(original.payload_json) as { data: ReceiptData; template: ReceiptTemplate }) : null;
+    const template = originalPayload?.template ?? this.activeTemplate(actor);
+    const lang = originalPayload?.data.lang ?? this.settings.printer(actor).receiptLang;
+    const payload = this.receiptData(actor, saleId, duplicate, lang);
     this.deps.db
       .prepare(
         `INSERT INTO print_job (id, tenant_id, terminal_id, sale_id, kind, is_duplicate, template_version, payload_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'receipt', ?, ?, ?, 'pending', ?, ?)`

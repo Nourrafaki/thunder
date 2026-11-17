@@ -206,6 +206,10 @@ export function encodeTestPage(paperWidthMm: 58 | 80, options: EscPosOptions = {
 function writeLine(b: EscPosBuilder, line: ReceiptLine, columns: number): void {
   const bold = "bold" in line && !!line.bold;
   const tall = "tall" in line && !!line.tall;
+  if (line.kind === "image") {
+    b.align("center").raster(bitmapFromBase64(line.width, line.height, line.monoBase64)).align("left");
+    return;
+  }
   if (bold) b.bold(true);
   if (tall) b.tall(true);
   if (line.kind === "text" && line.align === "center") b.align("center").line(line.text.slice(0, columns)).align("left");

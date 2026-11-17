@@ -3,7 +3,7 @@ import cors from "@fastify/cors";
 import { join } from "node:path";
 import { ZodError } from "zod";
 import { loginCommandSchema, setupCommandSchema } from "@thunder/contracts";
-import { DomainError, Engine, type EngineActor } from "@thunder/engine";
+import { DomainError, Engine, templateBodySchema, type EngineActor } from "@thunder/engine";
 import {
   bitmapFromBase64,
   dotsFor,
@@ -167,14 +167,19 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
   app.post<{ Params: { id: string } }>("/sales/held/:id/take", async (req) => engine.sales.takeHeld(req.actor, req.params.id));
   app.get<{ Params: { id: string } }>("/sales/:id", async (req) => engine.sales.get(req.actor, req.params.id));
   app.get<{ Params: { id: string }; Querystring: { duplicate?: string; lang?: "fr" | "ar" } }>("/sales/:id/receipt", async (req, reply) => {
-    const data = engine.sales.receiptData(req.actor, req.params.id, req.query.duplicate === "1", req.query.lang ?? "fr");
-    const template = engine.sales.activeTemplate(req.actor);
-    return reply.type("text/plain; charset=utf-8").send(renderReceiptText(data, template));
+    // Le ticket s'affiche avec la version de modèle et la langue figées à la vente (jamais le modèle actuel).
+    const job = engine.sales.latestPrintJobFor(req.actor, req.params.id);
+    const template = job?.payload.template ?? engine.sales.activeTemplate(req.actor);
+    const lang = req.query.lang ?? job?.payload.data.lang ?? "fr";
+    const data = engine.sales.receiptData(req.actor, req.params.id, req.query.duplicate === "1", lang);
+    return reply.type("text/plain; charset=utf-8").send(renderReceiptText(data, template, engine.receipts.logoFor(req.actor, template.logoRef)));
   });
   app.post<{ Params: { id: string } }>("/sales/:id/reprint", async (req) => engine.sales.reprint(req.actor, req.params.id));
 
   // --- Impression --------------------------------------------------------------
-  app.get("/print/jobs", async (req) => engine.sales.pendingPrintJobs(req.actor).map((j) => ({ ...j, text: renderReceiptText(j.payload.data, j.payload.template) })));
+  app.get("/print/jobs", async (req) =>
+    engine.sales.pendingPrintJobs(req.actor).map((j) => ({ ...j, text: renderReceiptText(j.payload.data, j.payload.template, engine.receipts.logoFor(req.actor, j.payload.template.logoRef)) }))
+  );
   app.post<{ Params: { id: string }; Body: { ok: boolean; error?: string } }>("/print/jobs/:id/result", async (req) => {
     engine.sales.markPrintJob(req.actor, req.params.id, req.body.ok ? { ok: true } : { ok: false, error: req.body.error ?? "échec d'impression" });
     return { ok: true };
@@ -225,7 +230,7 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
   app.get<{ Params: { id: string } }>("/sales/:id/print-job", async (req) => engine.sales.latestPrintJobFor(req.actor, req.params.id));
   app.get<{ Params: { id: string } }>("/print/jobs/:id/layout", async (req) => {
     const job = engine.sales.getPrintJob(req.actor, req.params.id);
-    const layout = layoutReceipt(job.payload.data, job.payload.template);
+    const layout = layoutReceipt(job.payload.data, job.payload.template, engine.receipts.logoFor(req.actor, job.payload.template.logoRef));
     return { ...layout, dots: dotsFor(layout.paperWidthMm), isDuplicate: job.isDuplicate, status: job.status };
   });
 
@@ -243,7 +248,7 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
     if (body.raster) bytes = encodeRasterJob(decodeRaster(req.actor, body.raster), options);
     else {
       if (job.payload.data.lang === "ar") throw new DomainError("VALIDATION", "un ticket en arabe doit être envoyé en mode image");
-      bytes = encodeReceiptEscPos(layoutReceipt(job.payload.data, job.payload.template), options);
+      bytes = encodeReceiptEscPos(layoutReceipt(job.payload.data, job.payload.template, engine.receipts.logoFor(req.actor, job.payload.template.logoRef)), options);
     }
     try {
       await sendOrFail(req.actor, bytes);
@@ -256,10 +261,21 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
   });
 
   app.post("/print/test", async (req) => {
-    if (!req.actor.permissions.has("settings.manage")) throw new DomainError("FORBIDDEN", "droit requis : settings.manage");
-    const body = sendBodySchema.parse(req.body ?? {});
+    const raw = (req.body ?? {}) as { template?: unknown };
+    const body = sendBodySchema.parse({ raster: (req.body as { raster?: unknown } | null)?.raster });
     const p = engine.settings.printer(req.actor);
-    const bytes = body.raster ? encodeRasterJob(decodeRaster(req.actor, body.raster), escOptions(req.actor)) : encodeTestPage(p.paperWidthMm, escOptions(req.actor));
+    if (raw.template !== undefined) {
+      // Ticket fictif avec un modèle en cours d'édition (brouillon) : droit tickets suffisant.
+      if (!req.actor.permissions.has("settings.receipt")) throw new DomainError("FORBIDDEN", "droit requis : settings.receipt");
+    } else if (!req.actor.permissions.has("settings.manage")) throw new DomainError("FORBIDDEN", "droit requis : settings.manage");
+    let bytes: Uint8Array;
+    if (body.raster) bytes = encodeRasterJob(decodeRaster(req.actor, body.raster), escOptions(req.actor));
+    else if (raw.template !== undefined) {
+      const tpl = templateBodySchema.parse(raw.template);
+      if (p.receiptLang === "ar") throw new DomainError("VALIDATION", "un ticket en arabe doit être envoyé en mode image");
+      const layout = layoutReceipt(engine.receipts.sampleData(req.actor), engine.receipts.toPrintable(tpl, 0, null, p.paperWidthMm), tpl.logo);
+      bytes = encodeReceiptEscPos(layout, escOptions(req.actor));
+    } else bytes = encodeTestPage(p.paperWidthMm, escOptions(req.actor));
     await sendOrFail(req.actor, bytes);
     return { ok: true, bytes: bytes.length };
   });
@@ -272,6 +288,27 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
     const bytes = new Uint8Array([0x1b, 0x40, 0x1b, 0x70, 0x00, 0x19, 0xfa]);
     await sendOrFail(req.actor, bytes);
     return { ok: true, transport: p.transport };
+  });
+
+  // --- Modèles de ticket (Paramètres > Tickets) -------------------------------
+  app.get("/receipt-templates", async (req) => engine.receipts.versions(req.actor));
+  app.get("/receipt-templates/editor", async (req) => engine.receipts.editorState(req.actor));
+  app.get<{ Params: { id: string } }>("/receipt-templates/:id", async (req) => engine.receipts.get(req.actor, req.params.id));
+  app.post("/receipt-templates", async (req) => engine.receipts.saveDraft(req.actor, req.body));
+  app.post<{ Params: { id: string } }>("/receipt-templates/:id/activate", async (req) => engine.receipts.activate(req.actor, req.params.id));
+  app.post("/receipt-templates/reset-default", async (req) => {
+    engine.receipts.deactivateAll(req.actor);
+    return { ok: true };
+  });
+  /** Aperçu d'un modèle (enregistré ou non) sur une vente fictive, dans la langue et la largeur du poste. */
+  app.post<{ Body: { template: unknown } }>("/receipt-templates/preview", async (req) => {
+    if (!req.actor.permissions.has("settings.receipt")) throw new DomainError("FORBIDDEN", "droit requis : settings.receipt");
+    const tpl = templateBodySchema.parse(req.body?.template);
+    const p = engine.settings.printer(req.actor);
+    const data = engine.receipts.sampleData(req.actor);
+    const printable = engine.receipts.toPrintable(tpl, 0, null, p.paperWidthMm);
+    const layout = layoutReceipt(data, printable, tpl.logo);
+    return { ...layout, dots: dotsFor(layout.paperWidthMm), text: renderReceiptText(data, printable, tpl.logo) };
   });
 
   // --- Stock -------------------------------------------------------------------

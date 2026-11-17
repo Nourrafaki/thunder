@@ -22,8 +22,8 @@ Référence : `docs/requirements/CAHIER_DES_CHARGES_v1.2_2026-11-15.txt` (cadrag
 | Stock simple : mouvements tracés, seuils, alertes | ✅ |
 | Journal d'audit, outbox de synchronisation (événements en attente visibles), sauvegarde SQLite cohérente | ✅ |
 | Français / arabe (RTL), clair / sombre | ✅ (interface) |
-| Logo sur le ticket | ⏳ avec l'éditeur de ticket |
-| Éditeur de modèles de ticket et de thèmes dans l'interface | ⏳ (schéma et versions prêts) |
+| Paramètres > Tickets : logo, en-tête, pied de page, options, aperçu, test, brouillon → activation, historique et restauration | ✅ |
+| Éditeur de thème (Paramètres > Apparence) | ⏳ étape 3 |
 | Portail distant du gérant (VPN), licence signée, sauvegarde planifiée vers support externe | ⏳ lot « hors ligne et distant » |
 | Modules restaurant / coiffure, agent IA | ⏳ après validation du pilote |
 
@@ -49,7 +49,7 @@ Prérequis : Node.js ≥ 22.12 (testé avec 24), npm ≥ 10, Windows 11.
 
 ```bash
 npm install
-npm test                      # 79 tests (domaine, base, impression, moteur, service)
+npm test                      # 87 tests (domaine, base, impression, moteur, service)
 npm run typecheck             # paquets Node ; l'interface : npm run typecheck -w @thunder/pos-desktop
 
 # Données de démonstration (base dédiée, séparée des données réelles)

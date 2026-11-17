@@ -151,3 +151,38 @@ describe("impression ESC/POS via le service local", () => {
     60_000
   );
 });
+
+describe("modèles de ticket via le service", () => {
+  const logo = { width: 16, height: 2, monoBase64: Buffer.from([0xff, 0x00, 0x0f, 0xf0]).toString("base64") };
+  const template = { header: { businessName: "Épicerie Test", lines: ["Rue des Fleurs"] }, footer: { lines: ["Merci {{number}}"] }, logo };
+
+  it("aperçu sur vente fictive, avec logo en tête, sans rien enregistrer", async () => {
+    await app.inject({ method: "POST", url: "/settings/printer", headers: auth, payload: { transport: "file", filePath: join(dir, "tpl.bin"), receiptLang: "fr", mode: "text", paperWidthMm: 80 } });
+    const r = await app.inject({ method: "POST", url: "/receipt-templates/preview", headers: auth, payload: { template } });
+    expect(r.statusCode).toBe(200);
+    const layout = r.json();
+    expect(layout.lines[0]).toMatchObject({ kind: "image", width: 16, height: 2 });
+    expect(layout.text).toContain("Merci S1-C1-000123");
+    expect((await app.inject({ method: "GET", url: "/receipt-templates", headers: auth })).json()).toEqual([]);
+    expect((await app.inject({ method: "POST", url: "/receipt-templates/preview", headers: cashierAuth, payload: { template } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "POST", url: "/receipt-templates/preview", headers: auth, payload: { template: { ...template, footer: { lines: ["<b>"] } } } })).statusCode).toBe(400);
+  });
+
+  it("ticket de test d'un brouillon, puis activation : le logo part en GS v 0 avant le nom", async () => {
+    const test = await app.inject({ method: "POST", url: "/print/test", headers: auth, payload: { template } });
+    expect(test.statusCode).toBe(200);
+    const draft = (await app.inject({ method: "POST", url: "/receipt-templates", headers: auth, payload: template })).json();
+    expect(draft.isActive).toBe(false);
+    expect((await app.inject({ method: "POST", url: `/receipt-templates/${draft.id}/activate`, headers: auth })).json().isActive).toBe(true);
+    const { job } = await sell("print-logo-0001");
+    await app.inject({ method: "POST", url: `/print/jobs/${job.id}/send`, headers: auth, payload: {} });
+    const bytes = readFileSync(join(dir, "tpl.bin"));
+    const logoAt = bytes.indexOf(Buffer.from([0x1d, 0x76, 0x30, 0x00, 2, 0, 2, 0, 0xff, 0x00, 0x0f, 0xf0]));
+    const nameAt = bytes.indexOf(Buffer.from("picerie Test"));
+    expect(logoAt).toBeGreaterThan(0);
+    expect(nameAt).toBeGreaterThan(logoAt);
+    const text = (await app.inject({ method: "GET", url: `/sales/${job.saleId}/receipt`, headers: auth })).body;
+    expect(text).toContain("[ LOGO ]");
+    expect(text).toContain("Merci S1-C1-");
+  });
+});

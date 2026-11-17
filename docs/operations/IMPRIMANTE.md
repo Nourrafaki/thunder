@@ -36,5 +36,5 @@ Les réglages sont propres à chaque poste : **Paramètres > Imprimante de ticke
 
 - Le mode image envoie environ 20 Ko par ticket : quasi instantané en USB/réseau, plus lent sur une imprimante série.
 - Le premier envoi Windows d'une session compile un petit utilitaire (1 à 3 s) ; les suivants sont plus rapides. Un service natif pourra remplacer ce mécanisme lors de l'empaquetage.
-- Le logo sur le ticket arrivera avec l'éditeur de ticket (étape 2).
+- Logo : réglé dans Paramètres > Tickets (PNG/JPEG converti en noir et blanc, seuil réglable, 60 % de la largeur au plus). Vérifier sur papier la netteté et le temps d'impression.
 - Aucune imprimante thermique n'était branchée sur le poste de développement : les tests automatiques couvrent les octets produits, l'envoi réseau réel et l'appel Windows réel ; la validation sur papier reste à faire (étapes 3 à 8).

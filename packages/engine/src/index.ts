@@ -4,6 +4,7 @@ export type { ProductView, ImportPreview, ImportPreviewRow } from "./catalog.js"
 export type { CashSessionView } from "./cash.js";
 export type { SaleView, SaleLineView, PrintJobView } from "./sales.js";
 export { printerSettingsSchema, type PrinterSettings } from "./settings.js";
+export { templateBodySchema, type TemplateBody, type TemplateDetail, type TemplateVersionView } from "./receipts.js";
 export type { StockLevelView } from "./stock.js";
 export type { EmployeeAmountsReport, DailySummary } from "./reports.js";
 export { DomainError } from "@thunder/domain";

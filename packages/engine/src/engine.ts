@@ -7,6 +7,7 @@ import { systemClock, type Clock, type EngineActor, type EngineDeps } from "./co
 import { ReportsService } from "./reports.js";
 import { SalesService } from "./sales.js";
 import { SettingsService } from "./settings.js";
+import { ReceiptService } from "./receipts.js";
 import { StockService } from "./stock.js";
 
 export interface EngineOptions {
@@ -27,6 +28,7 @@ export class Engine {
   readonly stock: StockService;
   readonly reports: ReportsService;
   readonly settings: SettingsService;
+  readonly receipts: ReceiptService;
   private readonly deps: EngineDeps;
 
   constructor(options: EngineOptions) {
@@ -36,7 +38,8 @@ export class Engine {
     this.catalog = new CatalogService(this.deps);
     this.cash = new CashService(this.deps);
     this.settings = new SettingsService(this.deps);
-    this.sales = new SalesService(this.deps, this.cash, this.settings);
+    this.receipts = new ReceiptService(this.deps, this.settings);
+    this.sales = new SalesService(this.deps, this.cash, this.settings, this.receipts);
     this.stock = new StockService(this.deps);
     this.reports = new ReportsService(this.deps);
   }

@@ -371,3 +371,82 @@ describe("réglages d'impression du poste", () => {
     expect(() => engine.recordDrawerOpen(compta, "x")).toThrow(/cash.movement/);
   });
 });
+
+describe("modèles de ticket versionnés (§5.5)", () => {
+  const logo = { width: 16, height: 2, monoBase64: Buffer.from([0xff, 0x00, 0x0f, 0xf0]).toString("base64") };
+  const body = (over: Record<string, unknown> = {}) => ({
+    header: { businessName: "Épicerie Test", lines: ["12 rue des Fleurs", "Tél. {{terminal}}"] },
+    footer: { lines: ["Merci, ticket {{number}}"] },
+    ...over
+  });
+
+  it("modèle par défaut tant qu'aucune version n'est active", () => {
+    const t = engine.sales.activeTemplate(owner);
+    expect(t.version).toBe(0);
+    expect(t.header.businessName).toBe("Épicerie Test");
+    expect(t.footer.lines).toEqual(["Merci de votre visite"]);
+  });
+
+  it("un brouillon ne change pas le ticket en service ; l'activation oui ; restauration possible", () => {
+    const v1 = engine.receipts.saveDraft(owner, body());
+    expect(v1.version).toBe(1);
+    expect(v1.isActive).toBe(false);
+    expect(engine.sales.activeTemplate(owner).version).toBe(0);
+    expect(engine.receipts.editorState(owner).draft?.id).toBe(v1.id);
+    engine.receipts.activate(owner, v1.id);
+    expect(engine.sales.activeTemplate(owner).footer.lines).toEqual(["Merci, ticket {{number}}"]);
+    const v2 = engine.receipts.saveDraft(owner, body({ footer: { lines: ["À bientôt"] } }));
+    engine.receipts.activate(owner, v2.id);
+    expect(engine.sales.activeTemplate(owner).version).toBe(2);
+    engine.receipts.activate(owner, v1.id); // restauration
+    expect(engine.sales.activeTemplate(owner).version).toBe(1);
+    expect(engine.receipts.versions(owner).filter((v) => v.isActive)).toHaveLength(1);
+    expect(engine.receipts.versions(owner)[0]?.authorName).toBe("Amine");
+    engine.receipts.deactivateAll(owner);
+    expect(engine.sales.activeTemplate(owner).version).toBe(0);
+  });
+
+  it("refuse balises, caractères de contrôle, variables inconnues et textes trop longs", () => {
+    expect(() => engine.receipts.saveDraft(owner, body({ header: { businessName: "<script>x</script>", lines: [] } }))).toThrow(/interdits/);
+    expect(() => engine.receipts.saveDraft(owner, body({ footer: { lines: ["\u001b@ hack"] } }))).toThrow(/interdits/);
+    expect(() => engine.receipts.saveDraft(owner, body({ footer: { lines: ["{{total}}"] } }))).toThrow(/variables autorisées/);
+    expect(() => engine.receipts.saveDraft(owner, body({ footer: { lines: ["x".repeat(65)] } }))).toThrow(/64/);
+    expect(() => engine.receipts.saveDraft(owner, body({ footer: { lines: Array(7).fill("x") } }))).toThrow(/6 lignes/);
+  });
+
+  it("valide le logo et refuse un bitmap incohérent", () => {
+    expect(engine.receipts.saveDraft(owner, body({ logo })).hasLogo).toBe(true);
+    expect(() => engine.receipts.saveDraft(owner, body({ logo: { ...logo, height: 3 } }))).toThrow(/logo/);
+    expect(() => engine.receipts.saveDraft(owner, body({ logo: { ...logo, width: 12 } }))).toThrow(/multiple de 8/);
+  });
+
+  it("réservé au droit settings.receipt", () => {
+    expect(() => engine.receipts.saveDraft(cashier, body())).toThrow(/settings.receipt/);
+    expect(() => engine.receipts.versions(cashier)).toThrow(/settings.receipt/);
+  });
+
+  it("un ancien ticket se réimprime avec sa version d'origine ; le logo est référencé, pas copié", () => {
+    const v1 = engine.receipts.activate(owner, engine.receipts.saveDraft(owner, body({ logo })).id);
+    engine.cash.open(owner, { openingMinor: 0 });
+    const { sale } = engine.sales.complete(owner, { idempotencyKey: key(), lines: [{ productId: coffee, qtyMilli: 1000 }], payments: [{ method: "cash", amountMinor: 2000 }] });
+    const job = engine.sales.latestPrintJobFor(owner, sale.id)!;
+    expect(job.payload.template.version).toBe(v1.version);
+    expect(job.payload.template.logoRef).toBe(v1.id);
+    expect(JSON.stringify(job.payload)).not.toContain(logo.monoBase64);
+    expect(engine.receipts.logoFor(cashier, job.payload.template.logoRef)).toEqual(logo);
+
+    engine.receipts.activate(owner, engine.receipts.saveDraft(owner, body({ footer: { lines: ["Nouveau pied"] } })).id);
+    engine.settings.updatePrinter(owner, { paperWidthMm: 58 });
+    const dup = engine.sales.reprint(owner, sale.id);
+    // le duplicata reproduit la version d'origine (pied de page, logo, largeur), avec la mention duplicata
+    const dupJob = engine.sales.getPrintJob(owner, dup.printJobId);
+    expect(dupJob.isDuplicate).toBe(true);
+    expect(dupJob.payload.data.isDuplicate).toBe(true);
+    expect(dupJob.payload.template.footer.lines).toEqual(["Merci, ticket {{number}}"]);
+    expect(dupJob.payload.template.logoRef).toBe(v1.id);
+    expect(dupJob.payload.template.paperWidthMm).toBe(80);
+    // une nouvelle vente utilise bien le nouveau modèle
+    const next = engine.sales.complete(owner, { idempotencyKey: key(), lines: [{ productId: coffee, qtyMilli: 1000 }], payments: [{ method: "cash", amountMinor: 2000 }] });
+    expect(engine.sales.latestPrintJobFor(owner, next.sale.id)?.payload.template.footer.lines).toEqual(["Nouveau pied"]);
+  });
+});

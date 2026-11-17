@@ -1,4 +1,4 @@
-import { bitmapToBase64, lineToText, packMonochrome, type ReceiptLayout, type ReceiptLine } from "@thunder/printing";
+import { bitmapFromBase64, bitmapToBase64, lineToText, packMonochrome, type ReceiptLayout, type ReceiptLine } from "@thunder/printing";
 import { ApiError, get, getText, post } from "./api.ts";
 
 export interface PrinterSettingsView {
@@ -34,7 +34,8 @@ export function rasterizeLayout(layout: ReceiptLayout & { dots: number }, previe
   const base = Math.round((width / layout.columns) * 1.65); // ≈ largeur de colonne d'une police à chasse fixe
   const family = layout.rtl ? `"Segoe UI", Tahoma, Arial, sans-serif` : `Consolas, "Courier New", monospace`;
   const sizeOf = (l: ReceiptLine) => ("tall" in l && l.tall ? Math.round(base * 1.5) : base);
-  const heightOf = (l: ReceiptLine) => (l.kind === "rule" ? Math.round(base * 0.8) : l.kind === "feed" ? l.lines * base : Math.round(sizeOf(l) * 1.3));
+  const heightOf = (l: ReceiptLine) =>
+    l.kind === "rule" ? Math.round(base * 0.8) : l.kind === "feed" ? l.lines * base : l.kind === "image" ? l.height + Math.round(base / 2) : Math.round(sizeOf(l) * 1.3);
   const height = Math.max(1, layout.lines.reduce((h, l) => h + heightOf(l), 0) + base * 2);
 
   const canvas = preview ?? document.createElement("canvas");
@@ -55,7 +56,9 @@ export function rasterizeLayout(layout: ReceiptLayout & { dots: number }, previe
   let y = base / 2;
   for (const l of layout.lines) {
     const h = heightOf(l);
-    if (l.kind === "rule") {
+    if (l.kind === "image") {
+      drawMono(ctx, l, Math.max(0, Math.floor((width - l.width) / 2)), y);
+    } else if (l.kind === "rule") {
       ctx.setLineDash([6, 4]);
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -86,6 +89,57 @@ export function rasterizeLayout(layout: ReceiptLayout & { dots: number }, previe
   const rgba = ctx.getImageData(0, 0, width, height).data;
   const bmp = packMonochrome(rgba, width, height);
   return { width, height, dataBase64: bitmapToBase64(bmp) };
+}
+
+/** Dessine un bitmap 1 bit (logo) sur le canvas. */
+export function drawMono(ctx: CanvasRenderingContext2D, img: { width: number; height: number; monoBase64: string }, x: number, y: number): void {
+  const bmp = bitmapFromBase64(img.width, img.height, img.monoBase64);
+  const data = ctx.createImageData(img.width, img.height);
+  const wb = Math.ceil(img.width / 8);
+  for (let row = 0; row < img.height; row++) {
+    for (let col = 0; col < img.width; col++) {
+      const black = (bmp.data[row * wb + (col >> 3)]! >> (7 - (col & 7))) & 1;
+      const i = (row * img.width + col) * 4;
+      const v = black ? 0 : 255;
+      data.data[i] = v;
+      data.data[i + 1] = v;
+      data.data[i + 2] = v;
+      data.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(data, x, y);
+}
+
+/**
+ * Convertit une image importée (PNG/JPEG) en logo 1 bit : réduit à `maxWidth` points
+ * (multiple de 8) et `maxHeight`, fond blanc, seuil réglable.
+ */
+export async function imageFileToMonoLogo(file: File, maxWidth: number, maxHeight: number, threshold: number): Promise<{ width: number; height: number; monoBase64: string }> {
+  if (!/^image\/(png|jpeg)$/.test(file.type)) throw new Error("Format accepté : PNG ou JPEG.");
+  if (file.size > 2 * 1024 * 1024) throw new Error("Image trop lourde (2 Mo maximum).");
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("Image illisible."));
+      i.src = url;
+    });
+    const scale = Math.min(1, maxWidth / img.naturalWidth, maxHeight / img.naturalHeight);
+    const width = Math.max(8, Math.floor((img.naturalWidth * scale) / 8) * 8);
+    const height = Math.max(1, Math.round(img.naturalHeight * (width / img.naturalWidth)));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = Math.min(height, maxHeight);
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, width, height);
+    const bmp = packMonochrome(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, threshold);
+    return { width: bmp.width, height: bmp.height, monoBase64: bitmapToBase64(bmp) };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function layoutToText(layout: ReceiptLayout): string {

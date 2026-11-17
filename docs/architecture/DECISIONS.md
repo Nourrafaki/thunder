@@ -61,6 +61,16 @@ La vente crée un `print_job` persistant avec la version du modèle et les donn�
 L'impression (navigateur/Electron aujourd'hui, ESC/POS raster ensuite) marque le job `printed` ou `failed` ;
 un réessai ou un duplicata ne touche jamais la vente.
 
+## D11 — Modèles de ticket versionnés, logo référencé
+
+Chaque enregistrement de Paramètres > Tickets crée une version (`receipt_template`) en brouillon ; seule l'activation
+change le ticket des prochaines ventes. Restaurer = réactiver une ancienne version ; l'historique n'est jamais effacé.
+Chaque ticket fige au moment de la vente le modèle, la largeur et la langue ; un duplicata reproduit exactement cette
+version (§5.5). Le logo est converti en 1 bit dans l'interface puis stocké dans la version du modèle ; les tickets n'en
+gardent qu'une référence (`logoRef`) pour ne pas dupliquer ~15 Ko par vente. Textes saisis : texte simple, 64 caractères
+par ligne, 6 lignes, variables `{{number}}`, `{{date}}`, `{{terminal}}` seulement ; balises et caractères de contrôle
+(dont ESC) refusés. Numéro, date, caisse, lignes, total, taxes, paiements et rendu ne sont pas désactivables.
+
 ## Hors périmètre volontaire de ce lot
 
 Portail distant (VPN), licence signée, sauvegardes planifiées vers support externe, éditeur de ticket/thème,

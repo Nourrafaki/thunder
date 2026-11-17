@@ -3,6 +3,7 @@ import type { ReceiptLayout } from "@thunder/printing";
 import { describeError, get, post } from "../api.ts";
 import { rasterizeLayout, type PrinterSettingsView } from "../print.ts";
 import type { AppContextValue } from "../App.tsx";
+import { ReceiptEditor } from "./ReceiptEditor.tsx";
 
 interface WindowsPrinter {
   name: string;
@@ -34,7 +35,7 @@ const SAMPLE_LAYOUT = (rtl: boolean, paper: 58 | 80): ReceiptLayout & { dots: nu
   };
 };
 
-export function Settings({ ctx }: { ctx: AppContextValue }) {
+function PrinterPanel({ ctx }: { ctx: AppContextValue }) {
   const [s, setS] = useState<PrinterSettingsView | null>(null);
   const [printers, setPrinters] = useState<WindowsPrinter[]>([]);
   const [msg, setMsg] = useState<{ kind: "ok" | "error" | "warn"; text: string } | null>(null);
@@ -51,7 +52,7 @@ export function Settings({ ctx }: { ctx: AppContextValue }) {
     if (s && canvasRef.current) rasterizeLayout(SAMPLE_LAYOUT(s.receiptLang === "ar", s.paperWidthMm), canvasRef.current);
   }, [s]);
 
-  if (!s) return <div className="screen">{msg ? <div className="alert error">{msg.text}</div> : "Chargement…"}</div>;
+  if (!s) return <div>{msg ? <div className="alert error">{msg.text}</div> : "Chargement…"}</div>;
   const set = <K extends keyof PrinterSettingsView>(k: K, v: PrinterSettingsView[K]) => {
     const next = { ...s, [k]: v };
     if (k === "receiptLang" && v === "ar") next.mode = "raster";
@@ -100,7 +101,7 @@ export function Settings({ ctx }: { ctx: AppContextValue }) {
 
   const real = printers.filter((p) => !p.virtual);
   return (
-    <div className="screen two" style={{ alignItems: "start" }}>
+    <div className="two" style={{ alignItems: "start" }}>
       <div className="card stack">
         <h2>Imprimante de tickets — ce poste</h2>
         {!canManage && <div className="alert warn">Consultation seule : le gérant modifie ces réglages.</div>}
@@ -192,6 +193,43 @@ export function Settings({ ctx }: { ctx: AppContextValue }) {
           <canvas ref={canvasRef} style={{ width: s.paperWidthMm === 58 ? 288 : 384, imageRendering: "pixelated", border: "1px dashed #999" }} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Paramètres du poste et de l'entreprise, regroupés par onglet selon les droits. */
+export function Settings({ ctx }: { ctx: AppContextValue }) {
+  const tabs = [
+    { key: "printer", label: "Imprimante", visible: true },
+    { key: "receipt", label: "Tickets", visible: ctx.can("settings.receipt") }
+  ].filter((t) => t.visible);
+  const [tab, setTab] = useState(() => {
+    try {
+      return sessionStorage.getItem("thunder.settingsTab") ?? "printer";
+    } catch {
+      return "printer";
+    }
+  });
+  const choose = (k: string) => {
+    setTab(k);
+    try {
+      sessionStorage.setItem("thunder.settingsTab", k);
+    } catch {
+      /* préférence non mémorisée */
+    }
+  };
+  const current = tabs.some((t) => t.key === tab) ? tab : "printer";
+  return (
+    <div className="screen stack">
+      <div className="row">
+        {tabs.map((t) => (
+          <button key={t.key} className={current === t.key ? "primary" : ""} onClick={() => choose(t.key)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {current === "printer" && <PrinterPanel ctx={ctx} />}
+      {current === "receipt" && <ReceiptEditor ctx={ctx} />}
     </div>
   );
 }

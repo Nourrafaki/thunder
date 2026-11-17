@@ -4,8 +4,7 @@
  * paiements, pied de page. Les champs obligatoires (numéro, date, lignes, totaux,
  * paiements) ne peuvent pas être masqués par le modèle.
  *
- * Ce rendu sert à l'aperçu et à l'impression texte ; l'arabe et le logo sur
- * imprimante réelle nécessitent un adaptateur raster (lot « maquette et faisabilité »).
+ * La même mise en page sert à l'aperçu texte, à l'ESC/POS texte et au rendu image (arabe).
  */
 
 export interface ReceiptTemplate {
@@ -15,8 +14,24 @@ export interface ReceiptTemplate {
   showEmployee: boolean;
   showCashier: boolean;
   footer: { lines: string[] };
+  /** Remise et taxes par ligne affichées ; les totaux et la taxe globale restent obligatoires. */
+  showLineDetails?: boolean;
+  /**
+   * Référence du modèle versionné qui porte le logo. Le bitmap du logo n'est pas copié
+   * dans chaque ticket : il est relu depuis la version du modèle au moment de l'impression.
+   */
+  logoRef?: string | null;
   /** Variables autorisées dans les textes : {{number}}, {{date}}, {{terminal}}. */
 }
+
+/** Logo déjà converti en 1 bit (bit fort à gauche, 1 = noir), prêt pour l'imprimante. */
+export interface MonoLogo {
+  width: number;
+  height: number;
+  monoBase64: string;
+}
+
+export const TEMPLATE_VARIABLES = ["{{number}}", "{{date}}", "{{terminal}}"] as const;
 
 export interface ReceiptData {
   number: string;
@@ -102,7 +117,8 @@ export type ReceiptLine =
   | { kind: "text"; text: string; align: "start" | "center"; bold?: boolean; tall?: boolean }
   | { kind: "pair"; left: string; right: string; bold?: boolean; tall?: boolean }
   | { kind: "rule" }
-  | { kind: "feed"; lines: number };
+  | { kind: "feed"; lines: number }
+  | { kind: "image"; width: number; height: number; monoBase64: string };
 
 export interface ReceiptLayout {
   paperWidthMm: 58 | 80;
@@ -111,7 +127,7 @@ export interface ReceiptLayout {
   lines: ReceiptLine[];
 }
 
-export function layoutReceipt(data: ReceiptData, template: ReceiptTemplate = DEFAULT_TEMPLATE): ReceiptLayout {
+export function layoutReceipt(data: ReceiptData, template: ReceiptTemplate = DEFAULT_TEMPLATE, logo: MonoLogo | null = null): ReceiptLayout {
   const width = columnsFor(template.paperWidthMm);
   const lang = data.lang ?? "fr";
   const t = (fr: string, ar: string) => (lang === "ar" ? ar : fr);
@@ -120,6 +136,7 @@ export function layoutReceipt(data: ReceiptData, template: ReceiptTemplate = DEF
     out.push({ kind: "text", text: s, align, ...extra });
   const pair = (left: string, right: string, extra: { bold?: boolean; tall?: boolean } = {}) => out.push({ kind: "pair", left, right, ...extra });
 
+  if (logo) out.push({ kind: "image", width: logo.width, height: logo.height, monoBase64: logo.monoBase64 });
   if (template.header.businessName) text(template.header.businessName, "center", { bold: true, tall: true });
   for (const l of template.header.lines) for (const w of wrap(substitute(l, data), width)) text(w, "center");
   out.push({ kind: "rule" });
@@ -143,7 +160,7 @@ export function layoutReceipt(data: ReceiptData, template: ReceiptTemplate = DEF
     pair(labelLines[0] ?? "", amount);
     for (const extra of labelLines.slice(1)) text(extra);
     const detail = `  ${fmtQty(line.qtyMilli)} x ${fmtAmount(line.unitPriceMinor)}`;
-    const disc = line.discountMinor ? `  ${t("remise", "خصم")} -${fmtAmount(line.discountMinor)}` : "";
+    const disc = line.discountMinor && template.showLineDetails !== false ? `  ${t("remise", "خصم")} -${fmtAmount(line.discountMinor)}` : "";
     text(detail + disc);
     if (template.showEmployee && line.performerName) text(`  ${t("par", "بواسطة")} ${line.performerName}`);
   }
@@ -176,11 +193,13 @@ export function lineToText(line: ReceiptLine, width: number): string[] {
       return ["-".repeat(width)];
     case "feed":
       return Array.from({ length: line.lines }, () => "");
+    case "image":
+      return [center("[ LOGO ]", width)];
   }
 }
 
-export function renderReceiptText(data: ReceiptData, template: ReceiptTemplate = DEFAULT_TEMPLATE): string {
-  const layout = layoutReceipt(data, template);
+export function renderReceiptText(data: ReceiptData, template: ReceiptTemplate = DEFAULT_TEMPLATE, logo: MonoLogo | null = null): string {
+  const layout = layoutReceipt(data, template, logo);
   return layout.lines.flatMap((l) => lineToText(l, layout.columns)).join("\n") + "\n";
 }
 
