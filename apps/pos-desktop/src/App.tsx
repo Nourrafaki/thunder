@@ -12,6 +12,7 @@ import { Reports } from "./screens/Reports.tsx";
 import { Catalog } from "./screens/Catalog.tsx";
 import { Stock } from "./screens/Stock.tsx";
 import { Settings } from "./screens/Settings.tsx";
+import { ChangePin } from "./screens/ChangePin.tsx";
 import { time } from "./format.ts";
 
 type Screen = "sell" | "cash" | "sales" | "reports" | "catalog" | "stock" | "settings";
@@ -52,6 +53,7 @@ export function App() {
   const [failedPrints, setFailedPrints] = useState(0);
   const [screen, setScreen] = useState<Screen>("sell");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const t = useCallback((k: Key) => dictionaries[lang][k] ?? dictionaries.fr[k], [lang]);
@@ -244,6 +246,10 @@ export function App() {
                   </div>
                 </div>
                 <p className="muted small" style={{ margin: 0 }}>Ces choix ne concernent que vous. Les couleurs et le logo restent ceux de l'entreprise.</p>
+                <button onClick={() => { setMenuOpen(false); setPinOpen(true); }}>
+                  <Icon name="user" />
+                  Changer mon PIN
+                </button>
                 <button onClick={() => void logout()}>
                   <Icon name="logout" />
                   {t("logout")}
@@ -252,6 +258,7 @@ export function App() {
             )}
           </div>
         </header>
+        {pinOpen && <ChangePin onClose={() => setPinOpen(false)} />}
         <main style={{ minHeight: 0, overflow: "hidden" }}>
           {screen === "sell" && <Pos ctx={ctx} />}
           {screen === "cash" && <Cash ctx={ctx} />}

@@ -31,7 +31,8 @@ Interface : `VITE_THUNDER_SERVICE_URL` (défaut `http://127.0.0.1:7474`) ; sous 
 Toutes les routes sauf `/health`, `/setup/*`, `/auth/login`, `/auth/candidates` exigent `Authorization: Bearer <token>`.
 Erreurs : `{ code, message, details }` avec codes de `packages/contracts` (ex. `NO_OPEN_CASH_SESSION` → 409, `FORBIDDEN` → 403).
 
-- Auth : `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `GET/POST /users`, `GET /employees`
+- Auth : `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `GET /employees`, `POST /me/pin`
+- Utilisateurs : `GET /users`, `GET /roles`, `POST /users` (création), `POST /users/:id` (nom, rôles, actif, employé), `POST /users/:id/reset-pin`, `POST /users/:id/unlock`
 - Catalogue : `GET /catalog/search?q=`, `GET /catalog/scan/:code`, `GET /catalog/favorites`, `GET/POST /catalog/products`, `GET /catalog/products/:id`, `GET/POST /catalog/categories`, `POST /catalog/import/preview|commit`
 - Caisse : `GET /cash/current`, `POST /cash/open|movement|close`, `GET /cash/history`, `GET /cash/sessions/:id`
 - Ventes : `POST /sales`, `POST /sales/return`, `GET /sales`, `GET /sales/:id`, `GET /sales/:id/receipt?duplicate=1&lang=ar`, `POST /sales/:id/reprint`, `POST /sales/hold`, `GET /sales/held`, `POST /sales/held/:id/take`

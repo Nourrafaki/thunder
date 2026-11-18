@@ -35,6 +35,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   RETURN_EXCEEDS_SOLD: 422,
   PRODUCT_INACTIVE: 422,
   PRINTER_NOT_CONFIGURED: 409,
+  INVALID_PIN: 422,
   PRINTER_UNAVAILABLE: 502
 };
 
@@ -125,8 +126,30 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
     return { ok: true };
   });
   app.get("/auth/me", async (req) => publicActor(req.actor));
-  app.get("/users", async (req) => engine.auth.listUsers(req.actor));
+  // --- Utilisateurs (Paramètres > Utilisateurs) ----------------------------------
+  app.get("/users", async (req) => engine.users.list(req.actor));
+  app.get("/roles", async (req) => engine.users.roles(req.actor));
   app.post("/users", async (req) => engine.auth.createUser(req.actor, req.body));
+  app.post<{ Params: { id: string } }>("/users/:id", async (req) => {
+    const updated = engine.users.update(req.actor, req.params.id, req.body);
+    // Compte désactivé : ses sessions ouvertes sont coupées immédiatement (§10).
+    if (!updated.isActive) sessions.revokeUser(req.params.id);
+    return updated;
+  });
+  app.post<{ Params: { id: string }; Body: { pin?: string } }>("/users/:id/reset-pin", async (req) => {
+    engine.users.resetPin(req.actor, req.params.id, req.body?.pin);
+    // Les sessions existantes de la personne sont fermées : elle se reconnecte avec le nouveau PIN.
+    if (req.params.id !== req.actor.userId) sessions.revokeUser(req.params.id);
+    return { ok: true };
+  });
+  app.post<{ Params: { id: string } }>("/users/:id/unlock", async (req) => {
+    engine.users.unlock(req.actor, req.params.id);
+    return { ok: true };
+  });
+  app.post<{ Body: { currentPin?: string; newPin?: string } }>("/me/pin", async (req) => {
+    engine.users.changeOwnPin(req.actor, String(req.body?.currentPin ?? ""), req.body?.newPin);
+    return { ok: true };
+  });
   app.get("/employees", async (req) => engine.auth.listEmployees(req.actor));
 
   // --- Catalogue ---------------------------------------------------------------

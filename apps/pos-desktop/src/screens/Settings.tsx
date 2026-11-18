@@ -5,6 +5,7 @@ import { rasterizeLayout, type PrinterSettingsView } from "../print.ts";
 import type { AppContextValue } from "../App.tsx";
 import { ReceiptEditor } from "./ReceiptEditor.tsx";
 import { ThemeEditor } from "./ThemeEditor.tsx";
+import { Users } from "./Users.tsx";
 
 interface WindowsPrinter {
   name: string;
@@ -201,6 +202,7 @@ function PrinterPanel({ ctx }: { ctx: AppContextValue }) {
 /** Paramètres du poste et de l'entreprise, regroupés par onglet selon les droits. */
 export function Settings({ ctx }: { ctx: AppContextValue }) {
   const tabs = [
+    { key: "users", label: "Utilisateurs", visible: ctx.can("users.manage") },
     { key: "appearance", label: "Apparence", visible: ctx.can("settings.theme") },
     { key: "receipt", label: "Tickets", visible: ctx.can("settings.receipt") },
     { key: "printer", label: "Imprimante", visible: true }
@@ -233,6 +235,7 @@ export function Settings({ ctx }: { ctx: AppContextValue }) {
           </button>
         ))}
       </div>
+      {current === "users" && <Users ctx={ctx} />}
       {current === "appearance" && <ThemeEditor ctx={ctx} />}
       {current === "printer" && <PrinterPanel ctx={ctx} />}
       {current === "receipt" && <ReceiptEditor ctx={ctx} />}

@@ -89,6 +89,12 @@ export class AuthService {
   createUser(actor: EngineActor, input: unknown): { userId: string } {
     if (!actor.permissions.has("users.manage")) throw new DomainError("FORBIDDEN", "droit requis : users.manage");
     const cmd = createUserCommandSchema.parse(input);
+    if (cmd.roleCodes.includes("owner") && !actor.roleCodes.includes("owner")) {
+      throw new DomainError("FORBIDDEN", "seul un gérant peut créer un compte gérant");
+    }
+    if (!/^[a-z0-9][a-z0-9._-]{1,31}$/.test(cmd.username.trim().toLowerCase())) {
+      throw new DomainError("VALIDATION", "identifiant : 2 à 32 caractères, lettres sans accent, chiffres, point, tiret ou souligné");
+    }
     const existing = this.deps.db.prepare("SELECT 1 FROM user WHERE tenant_id = ? AND username = ?").get(actor.tenantId, cmd.username.trim().toLowerCase());
     if (existing) throw new DomainError("VALIDATION", "nom d'utilisateur déjà utilisé");
     const userId = newId();

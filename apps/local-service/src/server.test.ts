@@ -113,3 +113,34 @@ describe("apparence via le service", () => {
     expect((await app.inject({ method: "GET", url: "/me/preferences", headers: auth })).json().lang).toBe("ar");
   });
 });
+
+describe("utilisateurs via le service", () => {
+  it("désactiver un compte coupe ses sessions ouvertes", async () => {
+    const owner = { authorization: `Bearer ${(await app.inject({ method: "POST", url: "/auth/login", payload: { username: "amine", pin: "1234" } })).json().token}` };
+    const created = await app.inject({ method: "POST", url: "/users", headers: owner, payload: { displayName: "Karim", username: "karim", pin: "5555", roleCodes: ["cashier"] } });
+    expect(created.statusCode).toBe(200);
+    const karimLogin = await app.inject({ method: "POST", url: "/auth/login", payload: { username: "karim", pin: "5555" } });
+    const karim = { authorization: `Bearer ${karimLogin.json().token}` };
+    expect((await app.inject({ method: "GET", url: "/auth/me", headers: karim })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: "/users", headers: karim })).statusCode).toBe(403);
+    const id = created.json().userId;
+    const off = await app.inject({ method: "POST", url: `/users/${id}`, headers: owner, payload: { isActive: false } });
+    expect(off.json().isActive).toBe(false);
+    expect((await app.inject({ method: "GET", url: "/auth/me", headers: karim })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url: "/auth/login", payload: { username: "karim", pin: "5555" } })).statusCode).toBe(401);
+    const roles = await app.inject({ method: "GET", url: "/roles", headers: owner });
+    expect(roles.json().map((r: { code: string }) => r.code)).toContain("cashier");
+  });
+
+  it("changer son propre PIN exige l'ancien", async () => {
+    const owner = { authorization: `Bearer ${(await app.inject({ method: "POST", url: "/auth/login", payload: { username: "amine", pin: "1234" } })).json().token}` };
+    const wrong = await app.inject({ method: "POST", url: "/me/pin", headers: owner, payload: { currentPin: "0000", newPin: "4321" } });
+    // pas 401 : l'interface ne doit pas croire la session expirée et déconnecter l'utilisateur
+    expect(wrong.statusCode).toBe(422);
+    expect(wrong.json().code).toBe("INVALID_PIN");
+    expect((await app.inject({ method: "GET", url: "/auth/me", headers: owner })).statusCode).toBe(200);
+    expect((await app.inject({ method: "POST", url: "/me/pin", headers: owner, payload: { currentPin: "1234", newPin: "4321" } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "POST", url: "/auth/login", payload: { username: "amine", pin: "4321" } })).statusCode).toBe(200);
+    await app.inject({ method: "POST", url: "/me/pin", headers: owner, payload: { currentPin: "4321", newPin: "1234" } });
+  });
+});

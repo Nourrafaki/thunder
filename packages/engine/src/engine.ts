@@ -9,6 +9,7 @@ import { SalesService } from "./sales.js";
 import { SettingsService } from "./settings.js";
 import { ReceiptService } from "./receipts.js";
 import { ThemeService } from "./themes.js";
+import { UsersService } from "./users.js";
 import { StockService } from "./stock.js";
 
 export interface EngineOptions {
@@ -31,6 +32,7 @@ export class Engine {
   readonly settings: SettingsService;
   readonly receipts: ReceiptService;
   readonly themes: ThemeService;
+  readonly users: UsersService;
   private readonly deps: EngineDeps;
 
   constructor(options: EngineOptions) {
@@ -42,6 +44,7 @@ export class Engine {
     this.settings = new SettingsService(this.deps);
     this.receipts = new ReceiptService(this.deps, this.settings);
     this.themes = new ThemeService(this.deps);
+    this.users = new UsersService(this.deps);
     this.sales = new SalesService(this.deps, this.cash, this.settings, this.receipts);
     this.stock = new StockService(this.deps);
     this.reports = new ReportsService(this.deps);

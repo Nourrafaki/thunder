@@ -9,3 +9,4 @@ export type { StockLevelView } from "./stock.js";
 export type { EmployeeAmountsReport, DailySummary } from "./reports.js";
 export { DomainError } from "@thunder/domain";
 export { themeBodySchema, userPreferencesSchema, type ThemeDetail, type ThemeVersionView } from "./themes.js";
+export type { UserAdminView, RoleView } from "./users.js";

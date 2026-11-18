@@ -87,6 +87,17 @@ principale ou une couleur libre ; panneaux, zones secondaires et bordures en son
 (luminance > 0,06) est refusé. Sans réglage, le mode sombre suit les tons neutres.
 Variante par établissement : prévue par le schéma (`theme.branch_id`), non exposée dans le pilote mono-établissement.
 
+## D13 — Administration des comptes
+
+Aucun compte n'est supprimé : un compte désactivé ne peut plus se connecter, ses sessions sont coupées immédiatement
+et il n'apparaît plus comme réalisateur possible, mais ses ventes, encaissements et sessions de caisse restent attribués.
+Garde-fous du moteur : pas d'auto-désactivation ni de retrait de son propre rôle de gérant ; au moins un gérant actif ;
+seul un gérant crée, nomme, retire, désactive ou réinitialise un gérant. Un changement de rôle s'applique à la requête
+suivante (l'acteur est reconstruit depuis la base à chaque appel). Réinitialiser un PIN lève le verrou et ferme les
+sessions de la personne ; changer son propre PIN exige l'ancien. Un PIN faux lors de ce changement renvoie
+`INVALID_PIN` (422), jamais 401, pour ne pas être confondu avec une session expirée. Aucun PIN n'est journalisé.
+Les rôles restent ceux livrés (gérant, responsable, caissier, comptable) ; leur personnalisation est un lot ultérieur.
+
 ## Hors périmètre volontaire de ce lot
 
 Portail distant (VPN), licence signée, sauvegardes planifiées vers support externe, éditeur de ticket/thème,

@@ -521,3 +521,97 @@ describe("thème de l'entreprise et préférences (§5.1)", () => {
     expect(engine.themes.preferences(cashier)).not.toHaveProperty("primary");
   });
 });
+
+describe("administration des utilisateurs (§4)", () => {
+  let saraId: string;
+  beforeEach(() => {
+    saraId = engine.users.list(owner).find((u) => u.username === "sara")!.id;
+  });
+
+  it("liste avec rôles, statut employé, dernière connexion et soi-même", () => {
+    const list = engine.users.list(owner);
+    const me = list.find((u) => u.isSelf)!;
+    expect(me.username).toBe("amine");
+    expect(me.roleCodes).toEqual(["owner"]);
+    expect(me.lastLoginAt).not.toBeNull();
+    expect(list.find((u) => u.id === saraId)).toMatchObject({ roleCodes: ["cashier"], isEmployee: true, isActive: true });
+    expect(() => engine.users.list(cashier)).toThrow(/users.manage/);
+    const roles = engine.users.roles(owner);
+    expect(roles.find((r) => r.code === "cashier")?.permissions).toContain("sale.create");
+    expect(roles.find((r) => r.code === "owner")?.userCount).toBe(1);
+  });
+
+  it("modifie nom et rôles ; l'employé suit ; les droits changent aussitôt", () => {
+    const u = engine.users.update(owner, saraId, { displayName: "Sara B.", roleCodes: ["cashier", "branch_manager"] });
+    expect(u.roleCodes).toEqual(["branch_manager", "cashier"]);
+    expect(engine.auth.listEmployees(owner).some((e) => e.displayName === "Sara B.")).toBe(true);
+    const sara = engine.auth.buildActor(saraId, terminalId);
+    expect(sara.permissions.has("sale.return")).toBe(true);
+    expect(engine.auditTrail(owner).some((a) => a.action === "user.updated" && a.entityId === saraId)).toBe(true);
+  });
+
+  it("désactivation : connexion refusée, plus réalisatrice possible, historique conservé ; réactivation", () => {
+    engine.cash.open(cashier, { openingMinor: 0 });
+    const { sale } = engine.sales.complete(cashier, { idempotencyKey: key(), lines: [{ productId: coffee, qtyMilli: 1000 }], payments: [{ method: "cash", amountMinor: 2000 }] });
+    engine.users.update(owner, saraId, { isActive: false });
+    expect(() => engine.auth.loginWithPin("sara", "2222", terminalId)).toThrow();
+    expect(() => engine.auth.buildActor(saraId, terminalId)).toThrow(/inactif/);
+    expect(engine.auth.listEmployees(owner).some((e) => e.userId === saraId)).toBe(false);
+    expect(engine.auth.loginCandidates().some((c) => c.username === "sara")).toBe(false);
+    expect(engine.sales.get(owner, sale.id).lines[0]?.performerName).toBe("Sara");
+    engine.users.update(owner, saraId, { isActive: true });
+    expect(engine.auth.loginWithPin("sara", "2222", terminalId).userId).toBe(saraId);
+  });
+
+  it("garde-fous : pas d'auto-désactivation, toujours un gérant, rôle gérant réservé aux gérants", () => {
+    const meId = owner.userId;
+    expect(() => engine.users.update(owner, meId, { isActive: false })).toThrow(/propre compte/);
+    expect(() => engine.users.update(owner, meId, { roleCodes: ["cashier"] })).toThrow(/propre rôle/);
+    engine.auth.createUser(owner, { displayName: "Youssef", username: "youssef", pin: "3333", roleCodes: ["branch_manager"] });
+    const youssef = engine.auth.loginWithPin("youssef", "3333", terminalId);
+    // un responsable n'a pas users.manage par défaut ; on lui donne le droit via un rôle gérant seulement
+    expect(() => engine.users.update(youssef, saraId, { roleCodes: ["owner"] })).toThrow(/users.manage/);
+    expect(() => engine.auth.createUser(cashier, { displayName: "X", username: "xx", pin: "1111", roleCodes: ["owner"] })).toThrow();
+    engine.users.update(owner, youssef.userId, { roleCodes: ["owner"] });
+    const youssefOwner = engine.auth.buildActor(youssef.userId, terminalId);
+    engine.users.update(youssefOwner, meId, { roleCodes: ["branch_manager"] }); // il reste Youssef gérant
+    // le service reconstruit l'acteur à chaque requête : Amine, devenu responsable, perd l'administration
+    const amineNow = engine.auth.buildActor(meId, terminalId);
+    expect(() => engine.users.update(amineNow, youssef.userId, { isActive: false })).toThrow(/users.manage/);
+    // et le dernier gérant actif ne peut pas être désactivé
+    engine.auth.createUser(youssefOwner, { displayName: "Nadia", username: "nadia", pin: "4444", roleCodes: ["owner"] });
+    const nadia = engine.auth.loginWithPin("nadia", "4444", terminalId);
+    engine.users.update(nadia, youssef.userId, { isActive: false });
+    expect(() => engine.users.update(nadia, nadia.userId, { isActive: false })).toThrow(/propre compte/);
+    expect(() => engine.users.update(youssefOwner, youssef.userId, { roleCodes: ["cashier"] })).toThrow(/propre rôle/);
+  });
+
+  it("refuse un identifiant invalide ou un rôle inconnu", () => {
+    expect(() => engine.auth.createUser(owner, { displayName: "Éva", username: "éva!", pin: "4444", roleCodes: ["cashier"] })).toThrow(/identifiant/);
+    expect(() => engine.users.update(owner, saraId, { roleCodes: ["superadmin"] })).toThrow(/inconnu/);
+    expect(() => engine.users.update(owner, saraId, { roleCodes: [] })).toThrow(/au moins un rôle/);
+  });
+
+  it("PIN : réinitialisation par le gérant (lève le verrou), changement par le titulaire avec l'ancien PIN", () => {
+    for (let i = 0; i < 5; i++) expect(() => engine.auth.loginWithPin("sara", "0000", terminalId)).toThrow();
+    expect(engine.users.list(owner).find((u) => u.id === saraId)?.isLocked).toBe(true);
+    engine.users.resetPin(owner, saraId, "5678");
+    expect(engine.auth.loginWithPin("sara", "5678", terminalId).userId).toBe(saraId);
+    expect(() => engine.users.resetPin(owner, saraId, "12a4")).toThrow(/4 à 12 chiffres/);
+    const sara = engine.auth.buildActor(saraId, terminalId);
+    expect(() => engine.users.changeOwnPin(sara, "0000", "9999")).toThrow(/incorrect/);
+    expect(() => engine.users.changeOwnPin(sara, "5678", "5678")).toThrow(/différent/);
+    engine.users.changeOwnPin(sara, "5678", "9999");
+    expect(() => engine.auth.loginWithPin("sara", "5678", terminalId)).toThrow();
+    expect(engine.auth.loginWithPin("sara", "9999", terminalId).userId).toBe(saraId);
+    const actions = engine.auditTrail(owner).map((a) => a.action);
+    expect(actions).toEqual(expect.arrayContaining(["user.pin_reset", "user.pin_changed", "user.pin_change_failed"]));
+    expect(JSON.stringify(engine.auditTrail(owner))).not.toContain("9999");
+  });
+
+  it("déverrouillage manuel", () => {
+    for (let i = 0; i < 5; i++) expect(() => engine.auth.loginWithPin("sara", "0000", terminalId)).toThrow();
+    engine.users.unlock(owner, saraId);
+    expect(engine.auth.loginWithPin("sara", "2222", terminalId).userId).toBe(saraId);
+  });
+});

@@ -25,6 +25,7 @@ Référence : `docs/requirements/CAHIER_DES_CHARGES_v1.2_2026-11-15.txt` (cadrag
 | Paramètres > Tickets : logo, en-tête, pied de page, options, aperçu, test, brouillon → activation, historique et restauration | ✅ |
 | Paramètres > Apparence : thème versionné (couleurs, logo, formes, disposition caisse), modèles par métier, aperçu clair/sombre caisse/tablette/mobile, contrôle WCAG | ✅ |
 | Préférences personnelles (clair/sombre/système, taille du texte, densité, langue) | ✅ |
+| Paramètres > Utilisateurs : création, rôles multiples, désactivation/réactivation, réinitialisation et déblocage du PIN, matrice des droits ; « Changer mon PIN » | ✅ |
 | Portail distant du gérant (VPN), licence signée, sauvegarde planifiée vers support externe | ⏳ lot « hors ligne et distant » |
 | Modules restaurant / coiffure, agent IA | ⏳ après validation du pilote |
 
@@ -51,7 +52,7 @@ Prérequis : Node.js ≥ 22.12 (testé avec 24), npm ≥ 10, Windows 11.
 
 ```bash
 npm install
-npm test                      # 103 tests (domaine, base, impression, moteur, service)
+npm test                      # 117 tests (domaine, base, impression, moteur, service)
 npm run typecheck             # paquets Node ; l'interface : npm run typecheck -w @thunder/pos-desktop
 
 # Données de démonstration (base dédiée, séparée des données réelles)
