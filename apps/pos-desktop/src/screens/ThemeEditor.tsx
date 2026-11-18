@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { evaluateTheme, formatRatio, THEME_PRESETS, type ThemeBody, type ThemeCheck } from "@thunder/ui";
+import { DARK_BACKGROUND_SWATCHES, evaluateTheme, formatRatio, mix, THEME_PRESETS, type ThemeBody, type ThemeCheck } from "@thunder/ui";
 import { describeError, get, post } from "../api.ts";
 import { dateTime } from "../format.ts";
 import { Icon } from "../icons.tsx";
@@ -67,7 +67,7 @@ export function ThemeEditor({ ctx }: { ctx: AppContextValue }) {
     const p = THEME_PRESETS[key];
     // Un nom resté celui d'un modèle suit le nouveau modèle ; un nom personnalisé est conservé.
     const presetNames = new Set<string>(["Thème", ...Object.values(THEME_PRESETS).map((x) => x.name)]);
-    setBody({ ...p, name: presetNames.has(body.name) ? p.name : body.name, brand: body.brand, defaultMode: body.defaultMode });
+    setBody({ ...p, name: presetNames.has(body.name) ? p.name : body.name, brand: body.brand, defaultMode: body.defaultMode, colors: { ...p.colors, darkBackground: body.colors.darkBackground ?? null } });
     setDirty(true);
     setMsg({ kind: "info", text: `Modèle « ${p.name} » appliqué : couleurs, formes et disposition. Votre nom et votre logo sont conservés.` });
   };
@@ -248,6 +248,45 @@ export function ThemeEditor({ ctx }: { ctx: AppContextValue }) {
             </div>
           </Section>
 
+          <Section title="Mode sombre" hint="Couleur de fond utilisée quand l'affichage est en sombre. Panneaux et bordures en sont dérivés.">
+            <Segmented
+              value={body.colors.darkBackground ? "custom" : "auto"}
+              options={[
+                ["auto", "Selon les tons neutres"],
+                ["custom", "Fond personnalisé"]
+              ]}
+              onChange={(v) =>
+                update({ colors: { ...body.colors, darkBackground: v === "custom" ? (body.colors.darkBackground ?? DARK_BACKGROUND_SWATCHES[0]!.color) : null } })
+              }
+            />
+            {body.colors.darkBackground && (
+              <>
+                <div className="dark-swatches" role="radiogroup" aria-label="Fonds sombres proposés">
+                  {[...DARK_BACKGROUND_SWATCHES, { color: brandTint(body.colors.primary), label: "Teinte de marque" }].map((sw) => (
+                    <button
+                      key={sw.label}
+                      role="radio"
+                      aria-checked={sw.color === body.colors.darkBackground}
+                      className={`dark-swatch${sw.color === body.colors.darkBackground ? " active" : ""}`}
+                      title={sw.color}
+                      onClick={() => update({ colors: { ...body.colors, darkBackground: sw.color } })}
+                    >
+                      <span className="chip" style={{ background: sw.color }} />
+                      <span>{sw.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <ColorField
+                  label="Couleur de fond (sombre)"
+                  value={body.colors.darkBackground}
+                  swatches={[]}
+                  onChange={(v) => update({ colors: { ...body.colors, darkBackground: v } })}
+                />
+                <DarkSample tokens={evaluation.dark} />
+              </>
+            )}
+          </Section>
+
           <Section title="Formes et tailles">
             <div className="field">
               <label>Boutons</label>
@@ -349,6 +388,28 @@ export function ThemeEditor({ ctx }: { ctx: AppContextValue }) {
   );
 }
 
+/** Fond sombre teinté de la couleur principale (≈ 90 % de noir). */
+function brandTint(primary: string): string {
+  return /^#[0-9a-fA-F]{6}$/.test(primary) ? mix(primary, "#000000", 0.88) : "#0b1120";
+}
+
+/** Échantillon des couleurs dérivées du fond sombre : fond, panneau, zone secondaire, bordure, textes. */
+function DarkSample({ tokens }: { tokens: { bg: string; surface: string; surface2: string; border: string; text: string; muted: string; primary: string; primaryText: string; accentInk: string } }) {
+  return (
+    <div style={{ background: tokens.bg, padding: 12, borderRadius: 10, border: `1px solid ${tokens.border}` }}>
+      <div style={{ background: tokens.surface, border: `1px solid ${tokens.border}`, borderRadius: 8, padding: 10, color: tokens.text }}>
+        <div style={{ fontWeight: 650 }}>Panneau</div>
+        <div style={{ color: tokens.muted, fontSize: "0.86em" }}>Texte secondaire</div>
+        <div style={{ display: "flex", gap: 8, marginTop: 8, alignItems: "center" }}>
+          <span style={{ background: tokens.surface2, borderRadius: 6, padding: "4px 8px", fontSize: "0.86em" }}>Zone secondaire</span>
+          <span style={{ color: tokens.accentInk, fontWeight: 700 }}>20,00 MAD</span>
+          <span style={{ marginInlineStart: "auto", background: tokens.primary, color: tokens.primaryText, borderRadius: 6, padding: "4px 10px", fontWeight: 600, fontSize: "0.86em" }}>Encaisser</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <div className="card stack">
@@ -373,7 +434,7 @@ function Segmented<T extends string>({ value, options, onChange }: { value: T; o
   );
 }
 
-function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function ColorField({ label, value, onChange, swatches = SWATCHES }: { label: string; value: string; onChange: (v: string) => void; swatches?: string[] }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   return (
@@ -391,8 +452,8 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
           }}
         />
       </div>
-      <div className="row" style={{ gap: 6, marginTop: 6 }}>
-        {SWATCHES.map((c) => (
+      <div className="row" style={{ gap: 6, marginTop: swatches.length ? 6 : 0 }}>
+        {swatches.map((c) => (
           <button key={c} className={`swatch${c === value ? " active" : ""}`} style={{ background: c }} title={c} aria-label={c} onClick={() => onChange(c)} />
         ))}
       </div>

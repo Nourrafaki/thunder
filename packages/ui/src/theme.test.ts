@@ -83,3 +83,38 @@ describe("tailles et variables", () => {
     expect(resolveMode({ defaultMode: "light" }, { mode: "dark" }, false)).toBe("dark");
   });
 });
+
+describe("fond personnalisé du mode sombre", () => {
+  const dark = (bg: string | null) => ({ ...THEME_PRESETS.thunder, colors: { ...THEME_PRESETS.thunder.colors, darkBackground: bg } });
+
+  it("dérive panneaux et bordures du fond choisi, sans toucher au mode clair", () => {
+    const base = evaluateTheme(THEME_PRESETS.thunder);
+    const e = evaluateTheme(dark("#1a0f12"));
+    expect(e.errors).toEqual([]);
+    expect(e.dark.bg).toBe("#1a0f12");
+    expect(e.dark.surface).not.toBe(e.dark.bg);
+    expect(e.dark.border).not.toBe(e.dark.surface);
+    expect(e.light).toEqual(base.light);
+    expect(e.checks.filter((c) => c.mode === "dark").every((c) => c.ok)).toBe(true);
+  });
+
+  it("tous les fonds proposés passent les contrôles de lisibilité", async () => {
+    const { DARK_BACKGROUND_SWATCHES } = await import("./theme.js");
+    for (const s of DARK_BACKGROUND_SWATCHES) {
+      const e = evaluateTheme(dark(s.color));
+      expect(e.errors, s.label).toEqual([]);
+      expect(e.checks.every((c) => c.ok), s.label).toBe(true);
+    }
+  });
+
+  it("refuse un fond trop clair ou invalide, sans perdre les autres couleurs dans l'aperçu", () => {
+    const tooLight = evaluateTheme({ ...dark("#5b6b80"), colors: { ...THEME_PRESETS.salon.colors, darkBackground: "#5b6b80" } });
+    expect(tooLight.errors[0]).toMatch(/trop clair/);
+    expect(tooLight.light.primary).toBe(THEME_PRESETS.salon.colors.primary);
+    expect(evaluateTheme(dark("noir")).errors[0]).toMatch(/invalide/);
+  });
+
+  it("sans fond personnalisé, le mode sombre suit les tons neutres", () => {
+    expect(evaluateTheme(dark(null)).dark.bg).toBe(evaluateTheme(THEME_PRESETS.thunder).dark.bg);
+  });
+});

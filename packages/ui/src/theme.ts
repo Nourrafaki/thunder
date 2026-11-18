@@ -1,4 +1,4 @@
-import { contrast, ensureContrast, HEX_RE, mix, parseHex, readableOn } from "./color.js";
+import { contrast, ensureContrast, HEX_RE, luminance, mix, parseHex, readableOn } from "./color.js";
 
 function distance(a: string, b: string): number {
   const x = parseHex(a);
@@ -31,6 +31,11 @@ export interface ThemeBody {
     primary: string;
     accent: string;
     neutral: NeutralTone;
+    /**
+     * Fond personnalisé du mode sombre (null = fond des tons neutres choisis).
+     * Panneaux, zones secondaires et bordures en sont dérivés ; textes vérifiés à 4,5:1.
+     */
+    darkBackground?: string | null;
   };
   shape: { buttons: ButtonShape };
   layout: {
@@ -140,8 +145,42 @@ export function sizeTokens(body: Pick<ThemeBody, "shape" | "layout">, densityOve
   return { radius, radiusButton, controlHeight: control, tileMinHeight: tile, tileMinWidth: tileW, gap: compact ? 8 : 12 };
 }
 
+/** Luminance maximale d'un fond de mode sombre (au-delà, ce n'est plus un mode sombre lisible). */
+export const DARK_BACKGROUND_MAX_LUMINANCE = 0.06;
+
+/** Fonds sombres proposés dans l'éditeur. */
+export const DARK_BACKGROUND_SWATCHES: { color: string; label: string }[] = [
+  { color: "#0b1120", label: "Nuit bleue" },
+  { color: "#121212", label: "Graphite" },
+  { color: "#000000", label: "Noir" },
+  { color: "#161b26", label: "Ardoise" },
+  { color: "#0e1a14", label: "Forêt" },
+  { color: "#160f1f", label: "Aubergine" },
+  { color: "#1a0f12", label: "Bordeaux" },
+  { color: "#17120e", label: "Café" }
+];
+
+/** Panneaux, zones secondaires et bordures dérivés d'un fond sombre choisi. */
+export function darkNeutralsFrom(bg: string, tone: NeutralTone): Neutrals {
+  const base = NEUTRALS[tone].dark;
+  return {
+    bg,
+    surface: mix(bg, "#ffffff", 0.06),
+    surface2: mix(bg, "#ffffff", 0.11),
+    border: mix(bg, "#ffffff", 0.2),
+    text: base.text,
+    muted: base.muted
+  };
+}
+
+function neutralsFor(body: ThemeBody, mode: "light" | "dark"): Neutrals {
+  const custom = body.colors.darkBackground;
+  if (mode === "dark" && custom && HEX_RE.test(custom)) return darkNeutralsFrom(custom.toLowerCase(), body.colors.neutral);
+  return NEUTRALS[body.colors.neutral][mode];
+}
+
 function modeTokens(body: ThemeBody, mode: "light" | "dark", warnings: string[]): ModeTokens {
-  const n = NEUTRALS[body.colors.neutral][mode];
+  const n = neutralsFor(body, mode);
   const s = STATUS[mode];
   let primary = body.colors.primary;
   if (mode === "dark") {
@@ -175,11 +214,26 @@ function modeTokens(body: ThemeBody, mode: "light" | "dark", warnings: string[])
 export function evaluateTheme(body: ThemeBody): ThemeEvaluation {
   const errors: string[] = [];
   const warnings: string[] = [];
-  for (const [k, v] of Object.entries(body.colors)) {
-    if ((k === "primary" || k === "accent") && !HEX_RE.test(v)) errors.push(`Couleur ${k} invalide (format #RRGGBB).`);
+  if (!HEX_RE.test(body.colors.primary)) errors.push("Couleur primary invalide (format #RRGGBB).");
+  if (!HEX_RE.test(body.colors.accent)) errors.push("Couleur accent invalide (format #RRGGBB).");
+  const darkBg = body.colors.darkBackground;
+  if (darkBg != null) {
+    if (!HEX_RE.test(darkBg)) errors.push("Fond du mode sombre invalide (format #RRGGBB).");
+    else if (luminance(darkBg) > DARK_BACKGROUND_MAX_LUMINANCE)
+      errors.push("Fond du mode sombre trop clair : choisir une teinte plus foncée pour que les textes restent lisibles.");
   }
   if (errors.length) {
-    const fallback = { ...body, colors: { ...body.colors, primary: "#1d4ed8", accent: "#0f766e" } };
+    // Aperçu de repli : seules les valeurs invalides sont remplacées, les autres choix restent visibles.
+    const c = body.colors;
+    const fallback = {
+      ...body,
+      colors: {
+        ...c,
+        primary: HEX_RE.test(c.primary) ? c.primary : "#1d4ed8",
+        accent: HEX_RE.test(c.accent) ? c.accent : "#0f766e",
+        darkBackground: null
+      }
+    };
     const e = evaluateTheme(fallback);
     return { ...e, errors, warnings: [] };
   }

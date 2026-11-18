@@ -496,6 +496,16 @@ describe("thème de l'entreprise et préférences (§5.1)", () => {
     expect(() => engine.themes.saveDraft(owner, theme({ brand: { displayName: "<b>", logoDataUrl: null } }))).toThrow(/interdits/);
   });
 
+  it("fond du mode sombre personnalisable, refusé s'il est trop clair", () => {
+    const v = engine.themes.saveDraft(owner, theme({ colors: { primary: "#047857", accent: "#1d4ed8", neutral: "cool", darkBackground: "#160f1f" } }));
+    expect(v.body.colors.darkBackground).toBe("#160f1f");
+    expect(v.evaluation.dark.bg).toBe("#160f1f");
+    expect(() => engine.themes.saveDraft(owner, theme({ colors: { primary: "#047857", accent: "#1d4ed8", neutral: "cool", darkBackground: "#8899aa" } }))).toThrow(/trop clair/);
+    expect(() => engine.themes.saveDraft(owner, theme({ colors: { primary: "#047857", accent: "#1d4ed8", neutral: "cool", darkBackground: "black" } }))).toThrow(/#RRGGBB/);
+    // les thèmes enregistrés avant ce réglage restent valides (fond des tons neutres)
+    expect(engine.themes.saveDraft(owner, theme()).body.colors.darkBackground).toBeNull();
+  });
+
   it("modification réservée au droit settings.theme", () => {
     expect(() => engine.themes.saveDraft(cashier, theme())).toThrow(/settings.theme/);
     expect(() => engine.themes.versions(cashier)).toThrow(/settings.theme/);

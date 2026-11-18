@@ -82,6 +82,9 @@ côté interface et côté moteur. Logo d'interface : PNG/JPEG/WebP ≤ 200 Ko, 
 Le thème actif est public (écran de connexion à la marque) et ne contient aucune donnée métier. Un thème activé pendant
 une vente est mis en attente et appliqué quand le panier est vide. Préférences personnelles (mode, taille du texte,
 densité, langue) stockées par utilisateur ; elles ne modifient ni les couleurs ni le logo de l'entreprise.
+Fond du mode sombre personnalisable (`colors.darkBackground`) : huit fonds proposés, une teinte dérivée de la couleur
+principale ou une couleur libre ; panneaux, zones secondaires et bordures en sont dérivés, et un fond trop clair
+(luminance > 0,06) est refusé. Sans réglage, le mode sombre suit les tons neutres.
 Variante par établissement : prévue par le schéma (`theme.branch_id`), non exposée dans le pilote mono-établissement.
 
 ## Hors périmètre volontaire de ce lot

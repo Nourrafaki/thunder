@@ -37,7 +37,13 @@ export const themeBodySchema = z.object({
   name: plainText(60).default("Thème"),
   preset: z.enum(["thunder", "retail", "restaurant", "salon", "custom"]).default("custom"),
   brand: z.object({ displayName: plainText(40).default(""), logoDataUrl: logoDataUrl.nullable().default(null) }),
-  colors: z.object({ primary: hex, accent: hex, neutral: z.enum(["cool", "neutral", "warm"]) }),
+  colors: z.object({
+    primary: hex,
+    accent: hex,
+    neutral: z.enum(["cool", "neutral", "warm"]),
+    /** Fond personnalisé du mode sombre ; null = fond des tons neutres. */
+    darkBackground: hex.nullable().default(null)
+  }),
   shape: z.object({ buttons: z.enum(["square", "rounded", "pill"]) }),
   layout: z.object({
     density: z.enum(["comfortable", "compact"]),
