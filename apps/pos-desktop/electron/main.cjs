@@ -1,59 +1,189 @@
 // Coquille Electron de la caisse Thunder.
-// Sécurité (cahier des charges §7) : isolation du contexte, sandbox, Node désactivé dans le renderer,
-// pont IPC minimal, aucune navigation vers un contenu distant.
-const { app, BrowserWindow, ipcMain, session } = require("electron");
+//
+// Production (application installée) :
+//  - l'interface est servie par le protocole interne app://thunder (aucun serveur web, aucun contenu distant) ;
+//  - le service métier local tourne dans un processus séparé (utilityProcess) avec la base SQLite ;
+//  - une seule instance, port local libre choisi au démarrage, relance automatique du service,
+//    journaux dans %LOCALAPPDATA%\Thunder\logs.
+// Développement : THUNDER_DEV_URL (Vite) et service lancé via tsx depuis le dépôt.
+//
+// Sécurité (cahier des charges §7) : isolation du contexte, sandbox, Node désactivé dans l'interface,
+// pont IPC minimal, navigation et ouverture de fenêtres bloquées.
+const { app, BrowserWindow, ipcMain, net, protocol, utilityProcess, dialog } = require("electron");
 const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const netNode = require("node:net");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 
-const SERVICE_URL = process.env.THUNDER_SERVICE_URL || "http://127.0.0.1:7474";
-const DEV_URL = process.env.THUNDER_DEV_URL; // ex. http://localhost:5173 (vite)
-let serviceProcess = null;
+const DEV_URL = process.env.THUNDER_DEV_URL; // ex. http://localhost:5173
+const LOCAL = process.env.LOCALAPPDATA || app.getPath("userData");
+const DATA_DIR = process.env.THUNDER_DATA_DIR || path.join(LOCAL, "Thunder", "data");
+const LOG_DIR = path.join(LOCAL, "Thunder", "logs");
+const RENDERER_DIR = path.join(__dirname, "..", "dist");
 
-function startLocalService() {
-  if (process.env.THUNDER_NO_SPAWN_SERVICE) return;
-  // Développement : le service tourne via tsx depuis le dépôt. Pour la distribution, le service est
-  // empaqueté avec Node (lot « installation reproductible ») ; aucune base centrale requise.
-  const root = path.resolve(__dirname, "..", "..", "..");
-  const tsx = path.join(root, "node_modules", ".bin", process.platform === "win32" ? "tsx.cmd" : "tsx");
-  const entry = path.join(root, "apps", "local-service", "src", "main.ts");
+let mainWindow = null;
+let service = null;
+let servicePort = Number(process.env.THUNDER_PORT || 0);
+let serviceRestarts = 0;
+let quitting = false;
+let logStream = null;
+
+// --- Une seule instance -----------------------------------------------------------
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
+protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+
+function log(line) {
   try {
-    serviceProcess = spawn(tsx, [entry], { cwd: root, stdio: "inherit", shell: process.platform === "win32", env: { ...process.env } });
-    serviceProcess.on("exit", (code) => {
-      console.error(`[thunder] service local arrêté (code ${code})`);
-      serviceProcess = null;
-    });
-  } catch (err) {
-    console.error("[thunder] impossible de démarrer le service local :", err);
+    if (!logStream) {
+      fs.mkdirSync(LOG_DIR, { recursive: true });
+      const file = path.join(LOG_DIR, "thunder.log");
+      // rotation simple : au-delà de 5 Mo, l'ancien journal est renommé
+      if (fs.existsSync(file) && fs.statSync(file).size > 5 * 1024 * 1024) fs.renameSync(file, path.join(LOG_DIR, "thunder.old.log"));
+      logStream = fs.createWriteStream(file, { flags: "a" });
+    }
+    logStream.write(`${new Date().toISOString()} ${String(line).trimEnd()}\n`);
+  } catch {
+    /* journal indisponible : sans effet sur la caisse */
   }
 }
 
+function freePort(start) {
+  return new Promise((resolve) => {
+    const tryPort = (p) => {
+      const srv = netNode.createServer();
+      srv.once("error", () => (p < start + 20 ? tryPort(p + 1) : resolve(0)));
+      srv.once("listening", () => srv.close(() => resolve(p)));
+      srv.listen(p, "127.0.0.1");
+    };
+    tryPort(start);
+  });
+}
+
+async function waitForHealth(port, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const r = await net.fetch(`http://127.0.0.1:${port}/health`);
+      if (r.ok) {
+        const body = await r.json();
+        if (body.service === "thunder-local-service") return true;
+      }
+    } catch {
+      /* pas encore prêt */
+    }
+    await new Promise((res) => setTimeout(res, 250));
+  }
+  return false;
+}
+
+function startService() {
+  const env = { ...process.env, THUNDER_DATA_DIR: DATA_DIR, THUNDER_PORT: String(servicePort), THUNDER_HOST: "127.0.0.1" };
+  if (!app.isPackaged) {
+    if (process.env.THUNDER_NO_SPAWN_SERVICE) return;
+    const root = path.resolve(__dirname, "..", "..", "..");
+    const tsx = path.join(root, "node_modules", ".bin", process.platform === "win32" ? "tsx.cmd" : "tsx");
+    service = spawn(tsx, [path.join(root, "apps", "local-service", "src", "main.ts")], { cwd: root, stdio: "pipe", shell: process.platform === "win32", env });
+    service.stdout?.on("data", (d) => log(d));
+    service.stderr?.on("data", (d) => log(d));
+    service.on("exit", onServiceExit);
+    return;
+  }
+  // Service empaqueté (hors archive asar) exécuté par le Node intégré d'Electron.
+  const entry = path.join(process.resourcesPath, "app.asar.unpacked", "service", "main.cjs");
+  service = utilityProcess.fork(entry, [], { env, stdio: "pipe", serviceName: "Thunder service local" });
+  service.stdout?.on("data", (d) => log(d));
+  service.stderr?.on("data", (d) => log(d));
+  service.on("exit", onServiceExit);
+}
+
+function onServiceExit(code) {
+  log(`[thunder] service local arrêté (code ${code})`);
+  service = null;
+  if (quitting) return;
+  serviceRestarts += 1;
+  if (serviceRestarts > 3) {
+    showFatal("Le service local de Thunder s'est arrêté plusieurs fois.", `Consultez le journal : ${path.join(LOG_DIR, "thunder.log")}`);
+    return;
+  }
+  // Relance automatique : les ventes déjà validées sont sur disque ; l'interface se reconnecte.
+  setTimeout(startService, 1000 * serviceRestarts);
+}
+
+function stopService() {
+  if (!service) return;
+  try {
+    service.kill();
+  } catch {
+    /* déjà arrêté */
+  }
+  service = null;
+}
+
+function splashHtml(title, detail) {
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  return (
+    "data:text/html;charset=utf-8," +
+    encodeURIComponent(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Thunder</title></head>
+<body style="margin:0;height:100vh;display:grid;place-items:center;background:#f3f5f8;font-family:Segoe UI,sans-serif;color:#0f172a">
+<div style="text-align:center;max-width:520px;padding:24px">
+<div style="width:72px;height:72px;margin:0 auto 18px;border-radius:18px;background:linear-gradient(#2563eb,#1e40af);display:grid;place-items:center;color:#fff;font-size:40px">⚡</div>
+<h1 style="font-size:22px;margin:0 0 8px">${esc(title)}</h1><p style="color:#556070;margin:0">${esc(detail)}</p></div></body></html>`)
+  );
+}
+
+function showFatal(title, detail) {
+  if (mainWindow) mainWindow.loadURL(splashHtml(title, detail));
+  else dialog.showErrorBox(title, detail);
+}
+
 function createWindow() {
-  const win = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 1366,
     height: 800,
     minWidth: 1024,
     minHeight: 700,
     title: "Thunder — Caisse",
+    icon: path.join(__dirname, "..", "build-resources", "icon.png"),
     autoHideMenuBar: true,
+    show: false,
+    backgroundColor: "#f3f5f8",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
       webSecurity: true,
-      additionalArguments: [`--thunder-service-url=${SERVICE_URL}`]
+      spellcheck: false,
+      additionalArguments: [`--thunder-service-url=http://127.0.0.1:${servicePort}`]
     }
   });
-  win.webContents.setWindowOpenHandler(({ url }) => (url === "about:blank" ? { action: "allow" } : { action: "deny" }));
-  win.webContents.on("will-navigate", (e, url) => {
-    if (!url.startsWith("http://localhost") && !url.startsWith("http://127.0.0.1") && !url.startsWith("file://")) e.preventDefault();
+  mainWindow.setMenu(null);
+  mainWindow.once("ready-to-show", () => {
+    mainWindow.maximize();
+    mainWindow.show();
   });
-  if (DEV_URL) win.loadURL(DEV_URL);
-  else win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => (url === "about:blank" ? { action: "allow" } : { action: "deny" }));
+  mainWindow.webContents.on("will-navigate", (e, url) => {
+    const ok = url.startsWith("app://thunder/") || (DEV_URL && url.startsWith(DEV_URL)) || url.startsWith("data:");
+    if (!ok) e.preventDefault();
+  });
+  mainWindow.on("closed", () => (mainWindow = null));
+  mainWindow.loadURL(splashHtml("Démarrage de Thunder…", "Ouverture de la base locale et du service de caisse."));
 }
 
 ipcMain.handle("thunder:print-text", async (_event, text) => {
-  // Impression via la boîte de dialogue système (adaptateur ESC/POS raster : lot suivant).
+  // Impression via la boîte de dialogue système (sans imprimante ESC/POS configurée).
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
   const html = `<pre style="font:13px/1.3 Consolas,monospace;margin:0">${String(text).replace(/</g, "&lt;")}</pre>`;
   await win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
@@ -65,18 +195,45 @@ ipcMain.handle("thunder:print-text", async (_event, text) => {
   });
 });
 
-app.whenReady().then(() => {
-  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    callback({ responseHeaders: { ...details.responseHeaders } });
+// Redémarrage complet (après restauration d'une sauvegarde) : arrêt propre du service puis relance.
+ipcMain.handle("thunder:restart", async () => {
+  quitting = true;
+  stopService();
+  app.relaunch();
+  app.exit(0);
+});
+
+app.whenReady().then(async () => {
+  // Fichiers de l'interface servis depuis le dossier de l'application uniquement (pas de remontée de chemin).
+  protocol.handle("app", (request) => {
+    const url = new URL(request.url);
+    const rel = decodeURIComponent(url.pathname).replace(/^\/+/, "") || "index.html";
+    const file = path.normalize(path.join(RENDERER_DIR, rel));
+    if (!file.startsWith(RENDERER_DIR)) return new Response("interdit", { status: 403 });
+    return net.fetch(pathToFileURL(fs.existsSync(file) ? file : path.join(RENDERER_DIR, "index.html")).toString());
   });
-  startLocalService();
+
+  if (!servicePort) servicePort = (await freePort(7474)) || 7474;
+  log(`[thunder] démarrage ${app.getVersion()} — données : ${DATA_DIR} — port ${servicePort}`);
   createWindow();
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  startService();
+  const ready = await waitForHealth(servicePort, 30_000);
+  if (!mainWindow) return;
+  if (!ready) {
+    showFatal("Le service local ne répond pas.", `Consultez le journal : ${path.join(LOG_DIR, "thunder.log")}`);
+    return;
+  }
+  serviceRestarts = 0;
+  mainWindow.loadURL(DEV_URL || "app://thunder/index.html");
 });
 
 app.on("window-all-closed", () => {
-  if (serviceProcess) serviceProcess.kill();
-  if (process.platform !== "darwin") app.quit();
+  quitting = true;
+  stopService();
+  app.quit();
+});
+
+app.on("before-quit", () => {
+  quitting = true;
+  stopService();
 });

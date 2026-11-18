@@ -110,6 +110,16 @@ installation). Restauration en deux temps (dépôt `restore-pending` puis échan
 pour ne jamais remplacer la base sous un service actif. Restauration publique autorisée uniquement sur un poste vierge.
 Planification par minuterie dans le service local (1 contrôle/min) ; une seule sauvegarde à la fois.
 
+## D15 — Empaquetage Windows
+
+Electron 39 ; interface servie par un protocole privilégié `app://thunder` (origine stable, CORS restreint à cette
+origine) ; service local regroupé par esbuild et exécuté par `utilityProcess` (Node d'Electron), hors de l'archive asar
+avec `better-sqlite3` en binaire précompilé pour Electron (version 12.5.0, la 12.4.1 n'en publiait pas pour Electron 39).
+Port local choisi au démarrage (7474 et suivants), transmis à l'interface par le preload. Instance unique, relance
+automatique du service (3 tentatives), journal avec rotation, redémarrage complet via IPC. Installateur NSIS par
+utilisateur (pas d'élévation), données dans `%LOCALAPPDATA%\Thunder\data` jamais supprimées à la désinstallation.
+Signature de code et mises à jour automatiques : prévues via `CSC_LINK`, non actives sans certificat.
+
 ## Hors périmètre volontaire de ce lot
 
 Portail distant (VPN), licence signée, sauvegardes planifiées vers support externe, éditeur de ticket/thème,

@@ -144,6 +144,7 @@ export function Backups({ ctx }: { ctx: AppContextValue }) {
             <strong>Restauration prête</strong> : sauvegarde du {dateTime(st.pendingRestore.createdAt)} ({st.pendingRestore.counts.sales} ventes, dernier ticket {st.pendingRestore.lastSaleNumber ?? "—"}).
             Fermez puis relancez Thunder pour l'appliquer. La base actuelle sera conservée à côté.
           </span>
+          {window.thunder?.restartApp && <button className="primary" onClick={() => void window.thunder!.restartApp!()}>Redémarrer Thunder</button>}
           {canRestore && <button onClick={() => void act(() => post("/backup/restore/cancel"), "Restauration annulée.")}>Annuler</button>}
         </div>
       )}

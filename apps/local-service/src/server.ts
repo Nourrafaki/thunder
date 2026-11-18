@@ -81,7 +81,8 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
   app.register(cors, {
     origin: (origin, cb) => {
       // Requêtes sans origine (Electron, outils locaux) ou origine locale uniquement.
-      if (!origin || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) cb(null, true);
+      // Origines autorisées : application installée (app://thunder), développement local, outils sans origine.
+      if (!origin || origin === "app://thunder" || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) cb(null, true);
       else cb(new Error("origine non autorisée"), false);
     }
   });

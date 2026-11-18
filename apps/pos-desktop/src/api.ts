@@ -27,7 +27,7 @@ export class ApiError extends Error {
 
 declare global {
   interface Window {
-    thunder?: { serviceUrl?: string; platform?: string; printText?: (text: string) => Promise<{ ok: boolean; error?: string }> };
+    thunder?: { serviceUrl?: string; platform?: string; printText?: (text: string) => Promise<{ ok: boolean; error?: string }>; restartApp?: () => Promise<void> };
   }
 }
 

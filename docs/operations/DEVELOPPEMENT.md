@@ -13,6 +13,8 @@
 | `npm run dev:pos` | Interface Vite sur http://127.0.0.1:5173 |
 | `npm run electron:dev -w @thunder/pos-desktop` | Coquille Electron pointant sur Vite |
 | `npm run build -w @thunder/pos-desktop` | Build statique de l'interface dans `apps/pos-desktop/dist` |
+| `npm run dist:win` | Installateur Windows dans `build/release` (`-- --dir` : application décompressée seulement) |
+| `npm run icons` | Régénère l'icône (`apps/pos-desktop/build-resources`) |
 
 ## Variables d'environnement du service
 
@@ -57,5 +59,5 @@ verrouillage après 5 PIN erronés, isolation des droits (caissier vs gérant).
 1. ~~Adaptateur d'impression ESC/POS~~ fait (voir `IMPRIMANTE.md`) ; validation sur l'imprimante XPrinter à faire.
 2. ~~Éditeur de ticket~~ et ~~thème~~ faits (Paramètres > Tickets et Apparence). Restent : tableau de bord configurable, suggestion de palette par l'agent IA.
 3. ~~Sauvegardes planifiées, support externe, alertes, restauration~~ faites (voir `SAUVEGARDES.md`).
-4. Empaquetage Electron + service (electron-builder, signature), installation reproductible.
+4. ~~Empaquetage Electron + service, installateur~~ fait (voir `INSTALLATION.md`) ; signature à faire avec un certificat.
 5. Portail du gérant en lecture via VPN, puis licence signée.

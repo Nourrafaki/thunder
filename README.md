@@ -27,7 +27,8 @@ Référence : `docs/requirements/CAHIER_DES_CHARGES_v1.2_2026-11-15.txt` (cadrag
 | Paramètres > Apparence : thème versionné (couleurs, logo, formes, disposition caisse), modèles par métier, aperçu clair/sombre caisse/tablette/mobile, contrôle WCAG | ✅ |
 | Préférences personnelles (clair/sombre/système, taille du texte, densité, langue) | ✅ |
 | Paramètres > Utilisateurs : création, rôles multiples, désactivation/réactivation, réinitialisation et déblocage du PIN, matrice des droits ; « Changer mon PIN » | ✅ |
-| Portail distant du gérant (VPN), licence signée | ⏳ lot « hors ligne et distant » |
+| Installateur Windows (NSIS, sans droits admin, raccourci Bureau, données conservées à la désinstallation), application Electron autonome | ✅ (non signé : voir `docs/operations/INSTALLATION.md`) |
+| Portail distant du gérant (VPN), licence signée, mises à jour automatiques signées | ⏳ |
 | Modules restaurant / coiffure, agent IA | ⏳ après validation du pilote |
 
 ## Structure
@@ -64,6 +65,9 @@ npm run seed -- --aronium "C:\Users\DELL\Desktop\speedsoft\products.xml"   # l'o
 npm run dev:service           # http://127.0.0.1:7474/health
 npm run dev:pos               # http://127.0.0.1:5173
 npm run electron:dev -w @thunder/pos-desktop   # coquille Electron (lance le service si besoin)
+
+# Installateur Windows
+npm run dist:win              # build/release/Thunder-Setup-0.1.0.exe
 ```
 
 Comptes de démonstration : `amine / 1234` (gérant), `sara / 2222` (caissière), `youssef / 3333` (responsable).

@@ -124,6 +124,11 @@ function SetupRestore({ onBack }: { onBack: () => void }) {
             <div className="alert ok">
               Sauvegarde de <strong>{done.tenantName}</strong> du {new Date(done.createdAt).toLocaleString("fr-FR")} prête ({done.sales} ventes).
             </div>
+            {window.thunder?.restartApp && (
+              <button className="primary big" onClick={() => void window.thunder!.restartApp!()}>
+                Redémarrer Thunder maintenant
+              </button>
+            )}
             <p>Fermez puis relancez Thunder pour terminer. Connectez-vous ensuite avec vos identifiants habituels, puis réactivez les sauvegardes dans Paramètres &gt; Sauvegardes (la clé de ce poste doit être recréée).</p>
           </>
         ) : (
