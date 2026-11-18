@@ -13,6 +13,7 @@ import { Catalog } from "./screens/Catalog.tsx";
 import { Stock } from "./screens/Stock.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { ChangePin } from "./screens/ChangePin.tsx";
+import { ago } from "./screens/Backups.tsx";
 import { time } from "./format.ts";
 
 type Screen = "sell" | "cash" | "sales" | "reports" | "catalog" | "stock" | "settings";
@@ -51,6 +52,7 @@ export function App() {
   const [session, setSession] = useState<CashSessionView | null>(null);
   const [pendingSync, setPendingSync] = useState(0);
   const [failedPrints, setFailedPrints] = useState(0);
+  const [backupSummary, setBackupSummary] = useState<{ level: "ok" | "warn" | "danger"; message: string | null; short: string | null; lastLocalAt: string | null; pendingRestore: boolean } | null>(null);
   const [screen, setScreen] = useState<Screen>("sell");
   const [menuOpen, setMenuOpen] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
@@ -101,6 +103,7 @@ export function App() {
       const health = await get<{ pendingOutbox: number; failedPrintJobs: number }>("/health");
       setPendingSync(health.pendingOutbox);
       setFailedPrints(health.failedPrintJobs);
+      setBackupSummary(await get("/backup/summary"));
     } catch {
       /* état affiché à la prochaine réussite */
     }
@@ -109,7 +112,12 @@ export function App() {
   useEffect(() => {
     void refreshSession();
     const id = setInterval(() => void refreshSession(), 30_000);
-    return () => clearInterval(id);
+    const onBackup = () => void refreshSession();
+    window.addEventListener("thunder:backup-changed", onBackup);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("thunder:backup-changed", onBackup);
+    };
   }, [refreshSession]);
 
   const ctx = useMemo<AppContextValue | null>(
@@ -278,6 +286,15 @@ export function App() {
           <span className={`badge ${pendingSync > 0 ? "warn" : "ok"}`}>{pendingSync} {t("pending")}</span>
           {failedPrints > 0 && <span className="badge danger">{failedPrints} {t("printFailed")}</span>}
           {pendingTheme && <span className="badge brand">Nouveau thème appliqué après la vente</span>}
+          {backupSummary && (
+            <span className={`badge ${backupSummary.level === "ok" ? "ok" : backupSummary.level === "warn" ? "warn" : "danger"}`} title={backupSummary.message ?? undefined}>
+              {backupSummary.pendingRestore
+                ? "Restauration prête : relancer Thunder"
+                : backupSummary.level === "ok"
+                  ? `Sauvegardé ${ago(backupSummary.lastLocalAt)}`
+                  : (backupSummary.short ?? "Sauvegarde : action requise")}
+            </span>
+          )}
           <span className="grow" />
           <span className="row" style={{ gap: 6 }}>
             <Icon name={mode === "dark" ? "moon" : "sun"} size={14} /> Hors ligne : opérationnel · service local

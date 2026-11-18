@@ -98,6 +98,18 @@ sessions de la personne ; changer son propre PIN exige l'ancien. Un PIN faux lor
 `INVALID_PIN` (422), jamais 401, pour ne pas être confondu avec une session expirée. Aucun PIN n'est journalisé.
 Les rôles restent ceux livrés (gérant, responsable, caissier, comptable) ; leur personnalisation est un lot ultérieur.
 
+## D14 — Sauvegardes chiffrées sans cloud
+
+Archive `.thunderbak` : en-tête en clair minimal (date, paramètres scrypt, IV, empreinte de clé) authentifié comme données
+associées GCM ; contenu gzip(manifeste + base) chiffré AES-256-GCM, clé dérivée par scrypt (N=2^15) d'une clé de
+récupération de 160 bits affichée une fois et confirmée par recopie. La clé du poste est protégée par DPAPI (compte
+Windows) dans un fichier hors de la base : une sauvegarde ne contient jamais sa clé, et la clé papier est indispensable
+sur un autre PC. Chaque archive est relue et déchiffrée après écriture ; la copie externe est comparée octet par octet.
+Le support externe est identifié par un marqueur d'installation (rotation de disques, refus d'un disque d'une autre
+installation). Restauration en deux temps (dépôt `restore-pending` puis échange au démarrage, ancienne base conservée)
+pour ne jamais remplacer la base sous un service actif. Restauration publique autorisée uniquement sur un poste vierge.
+Planification par minuterie dans le service local (1 contrôle/min) ; une seule sauvegarde à la fois.
+
 ## Hors périmètre volontaire de ce lot
 
 Portail distant (VPN), licence signée, sauvegardes planifiées vers support externe, éditeur de ticket/thème,

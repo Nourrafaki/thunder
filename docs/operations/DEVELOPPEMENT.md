@@ -42,7 +42,8 @@ Erreurs : `{ code, message, details }` avec codes de `packages/contracts` (ex. `
 - Réglages du poste : `GET/POST /settings/printer`, `GET /printers` (imprimantes Windows), `POST /cash/drawer/open` (motif obligatoire)
 - Stock : `GET /stock/levels?low=1`, `GET /stock/movements/:productId`, `POST /stock/adjust`
 - Rapports : `GET /reports/employees?from&to`, `GET /reports/summary?from&to`
-- Technique : `GET /sync/outbox`, `POST /sync/outbox/ack`, `GET /audit`, `POST /backup`, `GET /health`
+- Sauvegardes : `GET /backup/summary` (tous), `GET /backup/status`, `POST /backup/settings`, `POST /backup/key/generate`, `POST /backup/key/confirm`, `POST /backup/external/prepare`, `POST /backup/run`, `GET /backup/history`, `GET /backup/archives?target=local|external`, `POST /backup/verify`, `POST /backup/restore`, `POST /backup/restore/cancel` ; poste vierge : `POST /setup/restore/scan`, `POST /setup/restore`
+- Technique : `GET /sync/outbox`, `POST /sync/outbox/ack`, `GET /audit`, `GET /health`
 
 ## Tests de recette couverts automatiquement
 
@@ -55,6 +56,6 @@ verrouillage après 5 PIN erronés, isolation des droits (caissier vs gérant).
 
 1. ~~Adaptateur d'impression ESC/POS~~ fait (voir `IMPRIMANTE.md`) ; validation sur l'imprimante XPrinter à faire.
 2. ~~Éditeur de ticket~~ et ~~thème~~ faits (Paramètres > Tickets et Apparence). Restent : tableau de bord configurable, suggestion de palette par l'agent IA.
-3. Sauvegarde planifiée (15 min) vers support externe avec alerte si support absent ; restauration guidée.
+3. ~~Sauvegardes planifiées, support externe, alertes, restauration~~ faites (voir `SAUVEGARDES.md`).
 4. Empaquetage Electron + service (electron-builder, signature), installation reproductible.
 5. Portail du gérant en lecture via VPN, puis licence signée.

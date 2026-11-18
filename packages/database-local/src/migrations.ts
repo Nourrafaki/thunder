@@ -393,5 +393,33 @@ ALTER TABLE terminal ADD COLUMN settings_json TEXT NOT NULL DEFAULT '{}';
     sql: `
 ALTER TABLE user ADD COLUMN prefs_json TEXT NOT NULL DEFAULT '{}';
 `
+  },
+  {
+    version: 7,
+    name: "sauvegardes",
+    sql: `
+CREATE TABLE app_setting (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE backup_run (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('auto','manual')),
+  target TEXT NOT NULL CHECK (target IN ('local','external')),
+  path TEXT,
+  size_bytes INTEGER,
+  sha256 TEXT,
+  key_id TEXT,
+  status TEXT NOT NULL CHECK (status IN ('ok','failed','skipped')),
+  verified INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  started_at TEXT NOT NULL,
+  finished_at TEXT
+) STRICT;
+CREATE INDEX idx_backup_run_time ON backup_run(tenant_id, started_at);
+`
   }
 ];

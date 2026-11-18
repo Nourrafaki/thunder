@@ -90,6 +90,21 @@ export class Engine {
     return { ok: integrity.ok, integrity: integrity.messages, pendingOutbox: pending, failedPrintJobs: failed };
   }
 
+  /** Journal d'audit pour les opérations système (sauvegardes, restauration) ; acteur facultatif. */
+  recordAudit(tenantId: string, actor: EngineActor | null, action: string, details: Record<string, unknown> = {}): void {
+    this.db
+      .prepare("INSERT INTO audit_event (id, tenant_id, branch_id, terminal_id, user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, 'backup', NULL, ?, ?)")
+      .run(crypto.randomUUID(), tenantId, actor?.branchId ?? null, actor?.terminalId ?? null, actor?.userId ?? null, action, JSON.stringify(details), this.deps.clock.now().toISOString());
+  }
+
+  schemaVersion(): number {
+    return (this.db.prepare("SELECT MAX(version) AS v FROM schema_migrations").get() as { v: number }).v;
+  }
+
+  now(): Date {
+    return this.deps.clock.now();
+  }
+
   /** Ouverture manuelle du tiroir (sans vente) : droit caisse requis et trace dans le journal. */
   recordDrawerOpen(actor: EngineActor, reason: string): void {
     requirePermission(actor, "cash.movement");

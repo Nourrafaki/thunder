@@ -17,6 +17,11 @@ import {
 import { z } from "zod";
 import { THEME_PRESETS } from "@thunder/ui";
 import { listWindowsPrinters, PrinterError, sendBytes } from "./printers.js";
+import { BackupManager } from "./backup/manager.js";
+import { defaultKeyStore, type KeyStore } from "./backup/keystore.js";
+import { ARCHIVE_EXTENSION, readHeader } from "./backup/archive.js";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import type { ServiceConfig } from "./config.js";
 import { SessionStore } from "./sessions.js";
 
@@ -36,6 +41,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   PRODUCT_INACTIVE: 422,
   PRINTER_NOT_CONFIGURED: 409,
   INVALID_PIN: 422,
+  WRONG_RECOVERY_KEY: 422,
   PRINTER_UNAVAILABLE: 502
 };
 
@@ -57,11 +63,18 @@ export interface ServerOptions {
   config: ServiceConfig;
   engine?: Engine;
   logger?: boolean;
+  keyStore?: KeyStore;
 }
 
-export function buildServer(options: ServerOptions): { app: FastifyInstance; engine: Engine } {
+export function buildServer(options: ServerOptions): { app: FastifyInstance; engine: Engine; backup: BackupManager } {
   const { config } = options;
   const engine = options.engine ?? new Engine({ databasePath: config.databasePath });
+  const backup = new BackupManager({
+    engine,
+    databasePath: config.databasePath,
+    localDir: config.backupDir,
+    keyStore: options.keyStore ?? defaultKeyStore(join(config.dataDir, "backup-key.dpapi"))
+  });
   const sessions = new SessionStore(config.sessionTtlMinutes * 60_000);
   const app = Fastify({ logger: options.logger ?? false, bodyLimit: 5 * 1024 * 1024 });
 
@@ -86,7 +99,7 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
     return reply.status(500).send({ code: "INTERNAL", message: "erreur interne du service local" });
   });
 
-  const PUBLIC = new Set(["/health", "/setup/status", "/setup", "/auth/login", "/auth/candidates", "/theme/active"]);
+  const PUBLIC = new Set(["/health", "/setup/status", "/setup", "/setup/restore", "/setup/restore/scan", "/auth/login", "/auth/candidates", "/theme/active"]);
   app.addHook("onRequest", async (req: FastifyRequest, reply: FastifyReply) => {
     const path = req.url.split("?")[0] ?? req.url;
     if (PUBLIC.has(path) || req.method === "OPTIONS") return;
@@ -370,13 +383,59 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
   app.get("/sync/outbox", async (req) => engine.outboxPending(req.actor));
   app.post<{ Body: { ids: string[] } }>("/sync/outbox/ack", async (req) => ({ acked: engine.outboxAck(req.actor, req.body.ids ?? []) }));
   app.get("/audit", async (req) => engine.auditTrail(req.actor));
-  app.post<{ Body: { destinationPath?: string } }>("/backup", async (req) => {
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const dest = req.body?.destinationPath ?? join(config.backupDir, `thunder-${stamp}.db`);
-    return engine.backup(req.actor, dest);
+  // --- Sauvegardes (Paramètres > Sauvegardes) -----------------------------------
+  /** Résumé pour la barre d'état : visible par tous, sans chemin ni détail technique. */
+  app.get("/backup/summary", async () => {
+    const st = await backup.status();
+    const worst = st.alerts.find((a) => a.level === "danger") ?? st.alerts.find((a) => a.level === "warn") ?? null;
+    const SHORT: Record<string, string> = {
+      NO_KEY: "Sauvegardes non activées",
+      DISABLED: "Sauvegardes suspendues",
+      LOCAL_FAILED: "Sauvegarde en échec",
+      STALE: "Sauvegarde en retard",
+      NO_EXTERNAL: "Pas de support externe",
+      EXTERNAL_ABSENT: "Disque de sauvegarde absent",
+      EXTERNAL_FAILED: "Copie externe en échec",
+      LOW_SPACE: "Disque de sauvegarde presque plein",
+      EXTERNAL_STALE: "Copie externe en retard"
+    };
+    return { level: worst ? worst.level : "ok", message: worst?.message ?? null, short: worst ? (SHORT[worst.code] ?? "Sauvegarde : action requise") : null, lastLocalAt: st.lastLocal?.status === "ok" ? st.lastLocal.startedAt : null, lastExternalAt: st.lastExternalOk?.startedAt ?? null, pendingRestore: !!st.pendingRestore };
+  });
+  app.get("/backup/status", async (req) => {
+    if (!req.actor.permissions.has("backup.run")) throw new DomainError("FORBIDDEN", "droit requis : backup.run");
+    return backup.status();
+  });
+  app.post("/backup/settings", async (req) => backup.updateSettings(req.actor, req.body));
+  app.post("/backup/key/generate", async (req) => backup.generateKey(req.actor));
+  app.post<{ Body: { recoveryKey?: string } }>("/backup/key/confirm", async (req) => backup.confirmKey(req.actor, String(req.body?.recoveryKey ?? "")));
+  app.post<{ Body: { path?: string; label?: string } }>("/backup/external/prepare", async (req) => backup.prepareExternal(req.actor, String(req.body?.path ?? ""), String(req.body?.label ?? "")));
+  app.post("/backup/run", async (req) => backup.run("manual", req.actor));
+  app.get("/backup/history", async (req) => backup.history(req.actor));
+  app.get<{ Querystring: { target?: "local" | "external" } }>("/backup/archives", async (req) => backup.listArchives(req.actor, req.query.target === "external" ? "external" : "local"));
+  app.post<{ Body: { path?: string; recoveryKey?: string } }>("/backup/verify", async (req) => backup.verify(req.actor, String(req.body?.path ?? ""), req.body?.recoveryKey ?? null));
+  app.post<{ Body: { path?: string; recoveryKey?: string; confirm?: string } }>("/backup/restore", async (req) =>
+    backup.stageRestore(req.actor, String(req.body?.path ?? ""), String(req.body?.recoveryKey ?? ""), String(req.body?.confirm ?? ""))
+  );
+  app.post("/backup/restore/cancel", async (req) => {
+    await backup.cancelRestore(req.actor);
+    return { ok: true };
   });
 
-  return { app, engine };
+  /**
+   * Poste de remplacement (§5.6) : avant toute configuration, on peut chercher une sauvegarde
+   * sur un support et la restaurer avec la clé de récupération. Refusé dès qu'une entreprise existe.
+   */
+  app.post<{ Body: { folder?: string } }>("/setup/restore/scan", async (req) => {
+    if (engine.auth.isInitialized()) throw new DomainError("FORBIDDEN", "installation déjà configurée : restaurer depuis Paramètres > Sauvegardes");
+    return scanForArchives(String(req.body?.folder ?? ""));
+  });
+  app.post<{ Body: { path?: string; recoveryKey?: string } }>("/setup/restore", async (req) => {
+    if (engine.auth.isInitialized()) throw new DomainError("FORBIDDEN", "installation déjà configurée : restaurer depuis Paramètres > Sauvegardes");
+    const manifest = await backup.stageRestore(null, String(req.body?.path ?? ""), String(req.body?.recoveryKey ?? ""), "RESTAURER");
+    return { manifest, restartRequired: true };
+  });
+
+  return { app, engine, backup };
 }
 
 function rangeOf(q: { from?: string; to?: string }): { from: string; to: string } {
@@ -400,4 +459,24 @@ function publicActor(actor: EngineActor) {
     maxLineDiscountBp: actor.maxLineDiscountBp,
     maxTicketDiscountBp: actor.maxTicketDiscountBp
   };
+}
+
+/** Cherche les sauvegardes dans un dossier et ses sous-dossiers « Thunder-* » (un niveau). */
+function scanForArchives(folder: string): { path: string; createdAt: string; sizeBytes: number; keyId: string }[] {
+  if (!folder || !isAbsolute(folder) || !existsSync(folder)) throw new DomainError("VALIDATION", "dossier introuvable : vérifier que le support est branché");
+  const dirs = [folder, ...readdirSync(folder).filter((d) => d.startsWith("Thunder-")).map((d) => join(folder, d))];
+  const out: { path: string; createdAt: string; sizeBytes: number; keyId: string }[] = [];
+  for (const d of dirs) {
+    if (!statSync(d).isDirectory()) continue;
+    for (const f of readdirSync(d).filter((x) => x.endsWith(ARCHIVE_EXTENSION))) {
+      try {
+        const buf = readFileSync(join(d, f));
+        const { header } = readHeader(buf);
+        out.push({ path: join(d, f), createdAt: header.createdAt, sizeBytes: buf.length, keyId: header.keyId });
+      } catch {
+        /* fichier non reconnu */
+      }
+    }
+  }
+  return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

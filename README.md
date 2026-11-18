@@ -20,13 +20,14 @@ Référence : `docs/requirements/CAHIER_DES_CHARGES_v1.2_2026-11-15.txt` (cadrag
 | Impression ESC/POS : imprimante Windows (RAW), réseau 9100, fichier ; PC858 ; coupe ; tiroir-caisse | ✅ (validation papier à faire, voir `docs/operations/IMPRIMANTE.md`) |
 | Ticket arabe en mode image (rendu navigateur → bitmap 1 bit → GS v 0) | ✅ |
 | Stock simple : mouvements tracés, seuils, alertes | ✅ |
-| Journal d'audit, outbox de synchronisation (événements en attente visibles), sauvegarde SQLite cohérente | ✅ |
+| Journal d'audit, outbox de synchronisation (événements en attente visibles) | ✅ |
+| Sauvegardes chiffrées toutes les 15 min, copie vérifiée sur disque externe/NAS (rotation), alertes, conservation, test de restauration, restauration (y compris poste de remplacement) | ✅ (voir `docs/operations/SAUVEGARDES.md`) |
 | Français / arabe (RTL), clair / sombre | ✅ (interface) |
 | Paramètres > Tickets : logo, en-tête, pied de page, options, aperçu, test, brouillon → activation, historique et restauration | ✅ |
 | Paramètres > Apparence : thème versionné (couleurs, logo, formes, disposition caisse), modèles par métier, aperçu clair/sombre caisse/tablette/mobile, contrôle WCAG | ✅ |
 | Préférences personnelles (clair/sombre/système, taille du texte, densité, langue) | ✅ |
 | Paramètres > Utilisateurs : création, rôles multiples, désactivation/réactivation, réinitialisation et déblocage du PIN, matrice des droits ; « Changer mon PIN » | ✅ |
-| Portail distant du gérant (VPN), licence signée, sauvegarde planifiée vers support externe | ⏳ lot « hors ligne et distant » |
+| Portail distant du gérant (VPN), licence signée | ⏳ lot « hors ligne et distant » |
 | Modules restaurant / coiffure, agent IA | ⏳ après validation du pilote |
 
 ## Structure
@@ -52,7 +53,7 @@ Prérequis : Node.js ≥ 22.12 (testé avec 24), npm ≥ 10, Windows 11.
 
 ```bash
 npm install
-npm test                      # 117 tests (domaine, base, impression, moteur, service)
+npm test                      # 132 tests (domaine, base, impression, moteur, service)
 npm run typecheck             # paquets Node ; l'interface : npm run typecheck -w @thunder/pos-desktop
 
 # Données de démonstration (base dédiée, séparée des données réelles)

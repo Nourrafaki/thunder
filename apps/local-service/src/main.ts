@@ -1,11 +1,17 @@
 import { loadConfig } from "./config.js";
 import { buildServer } from "./server.js";
+import { applyPendingRestore } from "./backup/manager.js";
 
 const config = loadConfig();
-const { app, engine } = buildServer({ config, logger: true });
+// Restauration préparée : appliquée avant d'ouvrir la base ; l'ancienne base est conservée.
+const restored = applyPendingRestore(config.databasePath);
+const { app, engine, backup } = buildServer({ config, logger: true });
+if (restored.applied) app.log.warn({ previous: restored.previous }, "sauvegarde restaurée au démarrage");
+backup.start();
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, "arrêt du service local");
+  backup.stop();
   await app.close();
   engine.close();
   process.exit(0);
