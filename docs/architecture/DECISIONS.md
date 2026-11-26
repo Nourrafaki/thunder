@@ -166,3 +166,17 @@ Les caisses sont des écrans tactiles. Sur un poste tactile (détecté automatiq
 - Ticket : quantité en pastille devant le nom, prix unitaire et unité dessous.
 - Les avertissements de vente (stock) sont des notifications brèves qui ne décalent plus les articles.
 - Moyens de paiement affichés en français partout (plus de codes « cash », « card_terminal »).
+
+## D17 — Design « Thunder 2 » (2026-11-26)
+
+Demande du gérant : un design moderne, interactif, qui ne « fasse pas IA ». Choix :
+
+- Identité par défaut **noir et blanc de terminal** (encre `#1c1917`, neutres chauds, touche ambre), inversée en mode
+  sombre ; préréglage Salon sans violet (framboise).
+- Police **IBM Plex Sans / Plex Sans Arabic** embarquée (hors ligne, français et arabe, chiffres tabulaires).
+- Icônes **Lucide** (un seul jeu au trait, licence ISC) à la place des icônes dessinées et des emojis.
+- Filets plutôt qu'ombres, un seul style de bouton, casse de phrase, animations courtes et sans rebond (onde sur la
+  tuile touchée, ligne qui glisse dans le ticket, total qui saute, entrée des écrans), coupées si le système demande
+  moins d'animations.
+- Les règles sont dans le skill `thunder-pos-ui`. Le skill tiers « taste » (installé localement, hors dépôt) a servi
+  de référence pour les principes, pas pour ses règles de site vitrine.

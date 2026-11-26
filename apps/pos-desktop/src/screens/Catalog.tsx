@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { describeError, get, post, type ImportPreview, type ProductView } from "../api.ts";
 import { money, parseMoney, qty as fmtQty } from "../format.ts";
 import { useT } from "../i18n.ts";
+import { Icon } from "../icons.tsx";
 import type { AppContextValue } from "../App.tsx";
 
 interface Form {
@@ -121,7 +122,7 @@ export function Catalog({ ctx }: { ctx: AppContextValue }) {
             <tbody>
               {products.map((p) => (
                 <tr key={p.id} onClick={() => canEdit && edit(p)} style={{ cursor: canEdit ? "pointer" : "default", opacity: p.isActive ? 1 : 0.5 }}>
-                  <td>{p.isFavorite ? "★ " : ""}{p.name}{p.kind === "service" ? <span className="badge" style={{ marginInlineStart: 6 }}>service</span> : null}</td>
+                  <td>{p.isFavorite ? <span className="fav-mark" title="Favori"><Icon name="star" size={14} /></span> : null}{p.name}{p.kind === "service" ? <span className="badge" style={{ marginInlineStart: 6 }}>service</span> : null}</td>
                   <td>{p.categoryName ?? ""}</td><td className="num">{money(p.priceMinor, cur)}</td><td className="num">{p.taxRateBp / 100}</td>
                   <td className="num">{p.stockMilli !== null ? fmtQty(p.stockMilli) : "—"}</td><td className="muted">{p.barcodes.join(", ")}</td>
                 </tr>

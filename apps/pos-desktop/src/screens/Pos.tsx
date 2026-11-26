@@ -6,6 +6,7 @@ import { useT } from "../i18n.ts";
 import type { AppContextValue } from "../App.tsx";
 import { printSale, type PrinterSettingsView } from "../print.ts";
 import { useTheme } from "../theme.tsx";
+import { Icon, type IconName } from "../icons.tsx";
 
 /*
  * Écran de vente organisé comme les caisses tactiles courantes (type Odoo POS) :
@@ -166,7 +167,11 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
     setBuffer(null);
   };
 
+  // Retour visuel : la tuile touchée répond, la ligne concernée glisse en place.
+  const [flash, setFlash] = useState<{ line: number; product: string; tick: number }>({ line: -1, product: "", tick: 0 });
   const addProduct = (p: ProductView, qtyMilli = 1000) => {
+    const existing = cart.findIndex((l) => l.productId === p.id && !l.discountBp);
+    setFlash((f) => ({ line: existing >= 0 ? existing : cart.length, product: p.id, tick: f.tick + 1 }));
     setCart((c) => {
       const idx = c.findIndex((l) => l.productId === p.id && !l.discountBp);
       if (idx >= 0) {
@@ -393,7 +398,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
           )}
           {TOUCH && !keyboard && (
             <button className="kb-toggle" onClick={() => setKeyboard(true)} aria-label="Afficher le clavier">
-              ⌨
+              <Icon name="keyboard" size={22} />
             </button>
           )}
         </div>
@@ -401,7 +406,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
           <div className="opos-cats">
             <button className={category === "all" ? "active" : ""} onClick={() => setCategory("all")}>Tous</button>
             {hasFavorites && (
-              <button className={category === "fav" ? "active" : ""} onClick={() => setCategory("fav")}>★ {t("favorites")}</button>
+              <button className={category === "fav" ? "active" : ""} onClick={() => setCategory("fav")}><Icon name="star" size={16} /> {t("favorites")}</button>
             )}
             {categories.map((c) => (
               <button key={c.id} className={category === c.id ? "active" : ""} onClick={() => setCategory(c.id)} style={{ "--cat": categoryColor.get(c.id) } as React.CSSProperties}>
@@ -430,7 +435,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             const color = (p.categoryId && categoryColor.get(p.categoryId)) || colorFor(p.categoryId ?? p.id);
             const out = p.trackStock && p.stockMilli !== null && p.stockMilli <= 0;
             return (
-              <button key={p.id} className="ptile" onClick={() => addProduct(p)} style={{ "--cat": color } as React.CSSProperties} title={p.name}>
+              <button key={flash.product === p.id ? `${p.id}-${flash.tick}` : p.id} className={`ptile${flash.product === p.id ? " added" : ""}`} onClick={() => addProduct(p)} style={{ "--cat": color } as React.CSSProperties} title={p.name}>
                 <span className="ptile-name">{p.name}</span>
                 <span className="ptile-foot">
                   <span className="ptile-price">{money(p.priceMinor, ctx.currency)}</span>
@@ -476,7 +481,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
         <div className="olines">
           {cart.length === 0 && (
             <div className="oempty">
-              <span className="oempty-icon" aria-hidden>🛒</span>
+              <span className="oempty-icon"><Icon name="cart" size={30} strokeWidth={1.5} /></span>
               <span>Touchez un article ou scannez un code-barres</span>
             </div>
           )}
@@ -484,7 +489,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             const cl = computed?.lines[idx];
             const editing = selected === idx && buffer !== null;
             return (
-              <button key={idx} className={`oline${selected === idx ? " selected" : ""}${l.qtyMilli <= 0 ? " zero" : ""}`} onClick={() => selectLine(idx)}>
+              <button key={flash.line === idx ? `${idx}-${flash.tick}` : idx} className={`oline${selected === idx ? " selected" : ""}${l.qtyMilli <= 0 ? " zero" : ""}${flash.line === idx ? " fresh" : ""}`} onClick={() => selectLine(idx)}>
                 <span className="oline-name">
                   <span className={`oline-qty${editing && padMode === "qty" ? " editing" : ""}`}>{editing && padMode === "qty" ? buffer || "0" : fmtQty(l.qtyMilli)}</span>
                   {l.label}
@@ -512,7 +517,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
           </div>
           <div className="ototal-grand">
             <span>{t("total")}</span>
-            <span>{money(computed?.totals.totalMinor ?? 0, ctx.currency)}</span>
+            <span key={computed?.totals.totalMinor ?? 0} className="bump">{money(computed?.totals.totalMinor ?? 0, ctx.currency)}</span>
           </div>
         </div>
         <div className="opad">
@@ -532,7 +537,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             <button className="mode danger-soft" disabled={!current} onClick={() => selected !== null && removeLine(selected)}>Supprimer</button>
             <button disabled={!current} onClick={() => padPress(",")}>,</button>
             <button disabled={!current} onClick={() => padPress("0")}>0</button>
-            <button className="span2" disabled={!current} onClick={() => padPress("del")} aria-label="Effacer">⌫</button>
+            <button className="span2" disabled={!current} onClick={() => padPress("del")} aria-label="Effacer"><Icon name="backspace" size={22} /></button>
           </div>
           <div className="opad-actions">
             <button disabled={cart.length === 0} onClick={() => void holdCart()} title="Mettre la commande en attente (F9)">Attente</button>
@@ -580,7 +585,7 @@ function TouchKeyboard({ onKey, onBackspace, onClear, onEnter, onClose }: { onKe
           {[...r].map((k) => (
             <button key={k} onClick={() => onKey(k.toLowerCase())}>{k}</button>
           ))}
-          {r.startsWith("W") && <button className="wide" onClick={onBackspace} aria-label="Effacer un caractère">⌫</button>}
+          {r.startsWith("W") && <button className="wide" onClick={onBackspace} aria-label="Effacer un caractère"><Icon name="backspace" size={20} /></button>}
         </div>
       ))}
       <div className="tkb-row">
@@ -646,7 +651,7 @@ function OpenSessionDialog({ ctx, onClose }: { ctx: AppContextValue; onClose: ()
               {["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0"].map((k) => (
                 <button key={k} onClick={() => press(k)}>{k}</button>
               ))}
-              <button onClick={() => press("del")} aria-label="Effacer">⌫</button>
+              <button onClick={() => press("del")} aria-label="Effacer"><Icon name="backspace" size={22} /></button>
             </div>
             <div className="row">
               <button onClick={onClose}>Plus tard</button>
@@ -675,11 +680,11 @@ function PaymentScreen({ ctx, totalMinor, cart, onBack, onDone }: { ctx: AppCont
   const keyRef = useRef(newIdempotencyKey());
   const nextId = useRef(1);
 
-  const methods: { k: PayMethod; label: string; icon: string }[] = [
-    { k: "cash", label: t("cashMethod"), icon: "💵" },
-    { k: "card_terminal", label: t("cardMethod"), icon: "💳" },
-    { k: "mobile", label: t("mobileMethod"), icon: "📱" },
-    { k: "other", label: t("otherMethod"), icon: "🧾" }
+  const methods: { k: PayMethod; label: string; icon: IconName }[] = [
+    { k: "cash", label: t("cashMethod"), icon: "banknote" },
+    { k: "card_terminal", label: t("cardMethod"), icon: "card" },
+    { k: "mobile", label: t("mobileMethod"), icon: "phone" },
+    { k: "other", label: t("otherMethod"), icon: "receipt" }
   ];
   const labelOf = (m: PayMethod) => methods.find((x) => x.k === m)?.label ?? m;
 
@@ -781,7 +786,7 @@ function PaymentScreen({ ctx, totalMinor, cart, onBack, onDone }: { ctx: AppCont
   return (
     <div className="paysc">
       <header className="paysc-head">
-        <button className="big" disabled={busy} onClick={onBack}>← Retour</button>
+        <button className="big" disabled={busy} onClick={onBack}><Icon name="back" size={20} /> Retour</button>
         <h1 className="grow">Paiement</h1>
         <button className="primary big paysc-validate" disabled={!ready} onClick={() => void submit()}>
           {busy ? "Enregistrement…" : "Valider"}
@@ -793,7 +798,7 @@ function PaymentScreen({ ctx, totalMinor, cart, onBack, onDone }: { ctx: AppCont
           <div className="section-title">Moyens de paiement</div>
           {methods.map((m) => (
             <button key={m.k} className="paymethod" onClick={() => addMethod(m.k)}>
-              <span className="paymethod-icon" aria-hidden>{m.icon}</span>
+              <span className="paymethod-icon"><Icon name={m.icon} size={22} /></span>
               {m.label}
             </button>
           ))}
@@ -835,7 +840,7 @@ function PaymentScreen({ ctx, totalMinor, cart, onBack, onDone }: { ctx: AppCont
               <div key={l.id} className={`payline${selected === l.id ? " selected" : ""}`} onClick={() => { setSelected(l.id); setBuffer(null); }}>
                 <span className="grow">{labelOf(l.method)}</span>
                 <strong className={selected === l.id && buffer !== null ? "editing" : ""}>{money(l.amountMinor, ctx.currency)}</strong>
-                <button className="ghost icon" aria-label="Retirer ce paiement" onClick={(e) => { e.stopPropagation(); removeLine(l.id); }}>✕</button>
+                <button className="ghost icon" aria-label="Retirer ce paiement" onClick={(e) => { e.stopPropagation(); removeLine(l.id); }}><Icon name="close" size={18} /></button>
               </div>
             ))}
           </div>
@@ -845,7 +850,7 @@ function PaymentScreen({ ctx, totalMinor, cart, onBack, onDone }: { ctx: AppCont
           <div className="numpad">
             {["1", "2", "3", "+20", "4", "5", "6", "+50", "7", "8", "9", "+100", ",", "0", "del", "+200"].map((k) => (
               <button key={k} className={k.startsWith("+") ? "mode" : ""} onClick={() => press(k)} aria-label={k === "del" ? "Effacer" : undefined}>
-                {k === "del" ? "⌫" : k}
+                {k === "del" ? <Icon name="backspace" size={24} /> : k}
               </button>
             ))}
           </div>
@@ -870,7 +875,7 @@ function ReceiptScreen({ ctx, sale, receipt, onNext }: { ctx: AppContextValue; s
   return (
     <div className="rcsc">
       <section className="rcsc-main">
-        <div className="rcsc-check" aria-hidden>✓</div>
+        <div className="rcsc-check"><Icon name="check" size={44} strokeWidth={2.25} /></div>
         <h1>Paiement réussi</h1>
         <div className="muted">Ticket {sale.number} · {money(sale.totals.totalMinor, ctx.currency)}</div>
         {sale.changeMinor > 0 && (

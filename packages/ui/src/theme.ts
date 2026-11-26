@@ -185,6 +185,8 @@ function modeTokens(body: ThemeBody, mode: "light" | "dark", warnings: string[])
   let primary = body.colors.primary;
   if (mode === "dark") {
     // En sombre, une couleur de marque foncée disparaîtrait : on l'éclaircit jusqu'à 3:1 contre le fond.
+    // Marque quasi noire (style « encre ») : en sombre elle s'inverse en quasi blanc, comme une caisse noir et blanc.
+    if (contrast(primary, "#ffffff") >= 15) primary = n.text;
     const fixed = ensureContrast(primary, [n.bg, n.surface], 3);
     // Dérivation normale du mode sombre : pas d'avertissement.
     primary = fixed.color;
@@ -312,7 +314,8 @@ const base = (over: Partial<ThemeBody> & Pick<ThemeBody, "name" | "preset" | "co
 
 /** Modèles de départ par métier (§5.1) : couleurs, densité et disposition adaptées. */
 export const THEME_PRESETS: Record<"thunder" | "retail" | "restaurant" | "salon", ThemeBody> = {
-  thunder: base({ name: "Thunder", preset: "thunder", colors: { primary: "#1d4ed8", accent: "#0f766e", neutral: "cool" } }),
+  // Identité Thunder : neutres chauds, actions à l'encre (noir et blanc comme un terminal de paiement), ambre « éclair » discret.
+  thunder: base({ name: "Thunder", preset: "thunder", colors: { primary: "#1c1917", accent: "#b45309", neutral: "warm" } }),
   retail: base({
     name: "Commerce",
     preset: "retail",
@@ -329,7 +332,7 @@ export const THEME_PRESETS: Record<"thunder" | "retail" | "restaurant" | "salon"
   salon: base({
     name: "Salon",
     preset: "salon",
-    colors: { primary: "#7e22ce", accent: "#be185d", neutral: "neutral" },
+    colors: { primary: "#be185d", accent: "#0f766e", neutral: "neutral" },
     layout: { density: "comfortable", touchSize: "standard", tileSize: "medium", cartSide: "right", showStockOnTiles: false },
     shape: { buttons: "pill" }
   })

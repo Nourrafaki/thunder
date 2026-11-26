@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { describeError, get, post, setToken, type PublicActor } from "../api.ts";
 import { useT } from "../i18n.ts";
 import { useTheme } from "../theme.tsx";
+import { Icon } from "../icons.tsx";
 import type { Installation } from "../App.tsx";
 
 export function Login({ installation, onLogin }: { installation: Installation; onLogin: (a: PublicActor) => void }) {
@@ -86,7 +87,7 @@ export function Login({ installation, onLogin }: { installation: Installation; o
             {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
               <button key={d} onClick={() => setPin((p) => p + d)}>{d}</button>
             ))}
-            <button aria-label="Effacer" onClick={() => setPin((p) => p.slice(0, -1))}>⌫</button>
+            <button aria-label="Effacer" onClick={() => setPin((p) => p.slice(0, -1))}><Icon name="backspace" size={24} /></button>
             <button onClick={() => setPin((p) => p + "0")}>0</button>
             <button className="primary" disabled={busy || !username || pin.length < 4} onClick={() => void submit()}>{t("enter")}</button>
           </div>
