@@ -11,3 +11,7 @@ coverage/
 .DS_Store
 Thumbs.db
 build/
+
+# Skills tiers installés par « npx skills add » (39 Mo, réinstallables) — hors dépôt
+.agents/
+skills-lock.json
