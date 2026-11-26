@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { describeError, get, post, type CashSessionView } from "../api.ts";
-import { dateTime, money, parseMoney } from "../format.ts";
+import { dateTime, money, parseMoney, methodLabel } from "../format.ts";
 import { useT } from "../i18n.ts";
 import type { AppContextValue } from "../App.tsx";
 
@@ -86,7 +86,7 @@ export function Cash({ ctx }: { ctx: AppContextValue }) {
             <table>
               <tbody>
                 {session.figures.byMethod.map((m) => (
-                  <tr key={m.method}><td>{m.method}</td><td className="num">{money(m.grossMinor - m.refundsMinor, cur)}</td></tr>
+                  <tr key={m.method}><td>{methodLabel(m.method)}</td><td className="num">{money(m.grossMinor - m.refundsMinor, cur)}</td></tr>
                 ))}
               </tbody>
             </table>

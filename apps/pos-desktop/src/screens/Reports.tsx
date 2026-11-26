@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { describeError, get, type DailySummary, type EmployeeAmountsReport } from "../api.ts";
-import { dateTime, money, qty as fmtQty, rangeFor } from "../format.ts";
+import { dateTime, money, qty as fmtQty, rangeFor, methodLabel } from "../format.ts";
 import { useT } from "../i18n.ts";
 import type { AppContextValue } from "../App.tsx";
 
@@ -43,7 +43,7 @@ export function Reports({ ctx }: { ctx: AppContextValue }) {
           <div className="two">
             <div className="card">
               <h3>{t("byMethod")}</h3>
-              <table><tbody>{summary.byMethod.map((m) => <tr key={m.method}><td>{m.method}</td><td className="num">{money(m.netMinor, cur)}</td></tr>)}</tbody></table>
+              <table><tbody>{summary.byMethod.map((m) => <tr key={m.method}><td>{methodLabel(m.method)}</td><td className="num">{money(m.netMinor, cur)}</td></tr>)}</tbody></table>
               <h3 style={{ marginTop: 14 }}>{t("topProducts")}</h3>
               <table><tbody>{summary.topProducts.map((p) => <tr key={p.productId}><td>{p.label}</td><td className="num">{fmtQty(p.qtyMilli)}</td><td className="num">{money(p.netMinor, cur)}</td></tr>)}</tbody></table>
             </div>
@@ -83,7 +83,7 @@ export function Reports({ ctx }: { ctx: AppContextValue }) {
               <thead><tr><th>Caissier</th><th>Moyen</th><th className="num">{t("gross")}</th><th className="num">{t("refunds")}</th><th className="num">{t("net")}</th></tr></thead>
               <tbody>
                 {employees.collections.map((c) => (
-                  <tr key={c.cashierUserId + c.method}><td>{c.cashierName}</td><td>{c.method}</td><td className="num">{money(c.grossMinor, cur)}</td><td className="num">{money(c.refundsMinor, cur)}</td><td className="num">{money(c.netMinor, cur)}</td></tr>
+                  <tr key={c.cashierUserId + c.method}><td>{c.cashierName}</td><td>{methodLabel(c.method)}</td><td className="num">{money(c.grossMinor, cur)}</td><td className="num">{money(c.refundsMinor, cur)}</td><td className="num">{money(c.netMinor, cur)}</td></tr>
                 ))}
                 {canTeam && <tr><th>Entreprise</th><th /><th /><th /><th className="num">{money(employees.companyNetCollectionsMinor, cur)}</th></tr>}
               </tbody>

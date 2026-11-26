@@ -18,6 +18,7 @@ import { useTheme } from "../theme.tsx";
 interface CartLine {
   productId: string;
   label: string;
+  unit: string;
   unitPriceMinor: number;
   taxRateBp: number;
   priceIncludesTax: boolean;
@@ -61,11 +62,6 @@ function colorFor(key: string): string {
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
   return TILE_COLORS[h % TILE_COLORS.length]!;
-}
-
-function initialsOf(name: string): string {
-  const words = name.replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(Boolean);
-  return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? words[0]?.[1] ?? "")).toUpperCase();
 }
 
 /** Saisie au pavé : chiffres, une virgule, au plus `decimals` décimales. */
@@ -127,6 +123,12 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
       setMessage({ kind: "error", text: describeError(e) });
     }
   }, []);
+  // Avertissements et confirmations : notification brève qui ne décale pas les articles.
+  useEffect(() => {
+    if (!message || message.unknownCode || message.kind === "error") return;
+    const id = setTimeout(() => setMessage(null), 4000);
+    return () => clearTimeout(id);
+  }, [message]);
   const loadHeld = useCallback(() => get<typeof held>("/sales/held").then(setHeld).catch(() => undefined), []);
   useEffect(() => {
     void loadCatalog();
@@ -174,7 +176,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
         return next;
       }
       setSelected(c.length);
-      return [...c, { productId: p.id, label: p.name, unitPriceMinor: p.priceMinor, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, qtyMilli }];
+      return [...c, { productId: p.id, label: p.name, unit: p.unit, unitPriceMinor: p.priceMinor, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, qtyMilli }];
     });
     setBuffer(null);
     setPadMode("qty");
@@ -277,7 +279,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
       const lines: CartLine[] = [];
       for (const l of c.lines) {
         const p = await get<ProductView>(`/catalog/products/${l.productId}`);
-        lines.push({ productId: p.id, label: p.name, unitPriceMinor: p.priceMinor, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, qtyMilli: l.qtyMilli, ...(l.discount ? { discountBp: l.discount.value, discountReason: l.discount.reason } : {}) });
+        lines.push({ productId: p.id, label: p.name, unit: p.unit, unitPriceMinor: p.priceMinor, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, qtyMilli: l.qtyMilli, ...(l.discount ? { discountBp: l.discount.value, discountReason: l.discount.reason } : {}) });
       }
       setCart(lines);
       selectLine(lines.length ? lines.length - 1 : null);
@@ -409,7 +411,12 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             ))}
           </div>
         )}
-        {message && (
+        {message && !message.unknownCode && message.kind !== "error" && (
+          <div className={`toast ${message.kind}`} role="status" onClick={() => setMessage(null)}>
+            {message.text}
+          </div>
+        )}
+        {message && (message.unknownCode || message.kind === "error") && (
           <div className={`alert ${message.kind}`}>
             {message.text}
             {message.unknownCode && ctx.can("catalog.edit") && (
@@ -424,14 +431,13 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             const out = p.trackStock && p.stockMilli !== null && p.stockMilli <= 0;
             return (
               <button key={p.id} className="ptile" onClick={() => addProduct(p)} style={{ "--cat": color } as React.CSSProperties} title={p.name}>
-                <span className="ptile-art">
-                  <span className="ptile-initials">{initialsOf(p.name)}</span>
-                  <span className="ptile-price">{money(p.priceMinor, ctx.currency)}</span>
-                </span>
                 <span className="ptile-name">{p.name}</span>
-                {theme.layout.showStockOnTiles && p.trackStock && p.stockMilli !== null && (
-                  <span className={`ptile-stock${out ? " out" : ""}`}>{out ? "Rupture" : `${fmtQty(p.stockMilli)} ${p.unit}`}</span>
-                )}
+                <span className="ptile-foot">
+                  <span className="ptile-price">{money(p.priceMinor, ctx.currency)}</span>
+                  {theme.layout.showStockOnTiles && p.trackStock && p.stockMilli !== null && (
+                    <span className={`ptile-stock${out ? " out" : ""}`}>{out ? "Rupture" : `${fmtQty(p.stockMilli)} ${p.unit}`}</span>
+                  )}
+                </span>
               </button>
             );
           })}
@@ -479,12 +485,13 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             const editing = selected === idx && buffer !== null;
             return (
               <button key={idx} className={`oline${selected === idx ? " selected" : ""}${l.qtyMilli <= 0 ? " zero" : ""}`} onClick={() => selectLine(idx)}>
-                <span className="oline-name">{l.label}</span>
+                <span className="oline-name">
+                  <span className={`oline-qty${editing && padMode === "qty" ? " editing" : ""}`}>{editing && padMode === "qty" ? buffer || "0" : fmtQty(l.qtyMilli)}</span>
+                  {l.label}
+                </span>
                 <span className="oline-total">{cl && l.qtyMilli > 0 ? money(cl.netMinor, ctx.currency) : "—"}</span>
                 <span className="oline-detail">
-                  <strong className={editing && padMode === "qty" ? "editing" : ""}>{editing && padMode === "qty" ? buffer || "0" : fmtQty(l.qtyMilli)}</strong>
-                  {" × "}
-                  {money(l.unitPriceMinor, ctx.currency)}
+                  {money(l.unitPriceMinor, ctx.currency)} / {l.unit}
                   {(!!l.discountBp || (editing && padMode === "discount")) && (
                     <span className={`oline-disc${editing && padMode === "discount" ? " editing" : ""}`}>
                       remise {editing && padMode === "discount" ? buffer || "0" : String((l.discountBp ?? 0) / 100).replace(".", ",")} %

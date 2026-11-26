@@ -154,3 +154,15 @@ Les caisses sont des écrans tactiles. Sur un poste tactile (détecté automatiq
 - la **douchette** est captée même quand aucun champ n'a le focus (frappes + Entrée = scan) ;
 - pas de zoom par pincement (Electron), pas de sélection de texte sur appui long, catégories sur plusieurs lignes
   (pas de défilement horizontal), retour visuel à l'appui au lieu des effets de survol.
+
+### D16 ter — Coque épurée
+
+- Les 7 onglets sont remplacés par un bouton **☰ <écran courant>** qui ouvre un menu en grandes tuiles (icône,
+  nom, rôle de l'écran) ; hors de la vente, un bouton **Retour à la vente** reste visible.
+- Plus de barre d'état permanente : en haut à droite, seulement « Caisse ouverte / fermée » et les alertes qui
+  demandent une action (sauvegarde, impression échouée, thème en attente), chacune menant à l'écran concerné.
+  Le poste, la file de synchronisation et le mode hors ligne sont en pied du menu.
+- Tuiles d'articles : nom en clair sur 3 lignes, prix en gras, bandeau de couleur de la catégorie.
+- Ticket : quantité en pastille devant le nom, prix unitaire et unité dessous.
+- Les avertissements de vente (stock) sont des notifications brèves qui ne décalent plus les articles.
+- Moyens de paiement affichés en français partout (plus de codes « cash », « card_terminal »).

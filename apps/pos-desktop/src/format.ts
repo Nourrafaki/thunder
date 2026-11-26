@@ -39,3 +39,18 @@ export function rangeFor(preset: "today" | "week" | "month"): { from: string; to
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
+
+const METHOD_LABELS: Record<string, string> = {
+  cash: "Espèces",
+  card_terminal: "Carte (TPE)",
+  mobile: "Mobile",
+  transfer: "Virement",
+  check: "Chèque",
+  credit: "Crédit client",
+  other: "Autre"
+};
+
+/** Libellé lisible d'un moyen de paiement (codes internes : cash, card_terminal…). */
+export function methodLabel(method: string): string {
+  return METHOD_LABELS[method] ?? method;
+}

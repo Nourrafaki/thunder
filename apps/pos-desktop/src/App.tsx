@@ -13,7 +13,6 @@ import { Catalog } from "./screens/Catalog.tsx";
 import { Stock } from "./screens/Stock.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { ChangePin } from "./screens/ChangePin.tsx";
-import { ago } from "./screens/Backups.tsx";
 import { time } from "./format.ts";
 
 type Screen = "sell" | "cash" | "sales" | "reports" | "catalog" | "stock" | "settings";
@@ -57,6 +56,8 @@ export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [appMenuOpen, setAppMenuOpen] = useState(false);
+  const appMenuRef = useRef<HTMLDivElement>(null);
 
   const t = useCallback((k: Key) => dictionaries[lang][k] ?? dictionaries.fr[k], [lang]);
   const setLang = (l: Lang) => void setPrefs({ lang: l });
@@ -85,6 +86,15 @@ export function App() {
   useEffect(() => {
     if (actor) void loadUserPrefs();
   }, [actor, loadUserPrefs]);
+
+  useEffect(() => {
+    if (!appMenuOpen) return;
+    const close = (e: MouseEvent) => {
+      if (appMenuRef.current && !appMenuRef.current.contains(e.target as Node)) setAppMenuOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [appMenuOpen]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -163,35 +173,78 @@ export function App() {
   } else if (!ctx) {
     body = <Login installation={installation} onLogin={setActor} />;
   } else {
-    const nav: { key: Screen; label: Key; icon: IconName; perm?: string }[] = [
-      { key: "sell", label: "sell", icon: "cart", perm: "sale.create" },
-      { key: "cash", label: "cash", icon: "cash" },
-      { key: "sales", label: "sales", icon: "receipt" },
-      { key: "reports", label: "reports", icon: "chart", perm: "reports.own" },
-      { key: "catalog", label: "catalog", icon: "box", perm: "catalog.view" },
-      { key: "stock", label: "stock", icon: "layers", perm: "stock.view" },
-      { key: "settings", label: "settings", icon: "settings" }
+    const nav: { key: Screen; label: Key; icon: IconName; perm?: string; hint: string }[] = [
+      { key: "sell", label: "sell", icon: "cart", perm: "sale.create", hint: "Encaisser une commande" },
+      { key: "cash", label: "cash", icon: "cash", hint: "Ouverture, mouvements, clôture" },
+      { key: "sales", label: "sales", icon: "receipt", hint: "Tickets, réimpression, retours" },
+      { key: "reports", label: "reports", icon: "chart", perm: "reports.own", hint: "Chiffre du jour, employés" },
+      { key: "catalog", label: "catalog", icon: "box", perm: "catalog.view", hint: "Articles, prix, catégories" },
+      { key: "stock", label: "stock", icon: "layers", perm: "stock.view", hint: "Niveaux et ajustements" },
+      { key: "settings", label: "settings", icon: "settings", hint: "Utilisateurs, apparence, imprimante" }
     ];
+    const visibleNav = nav.filter((n) => !n.perm || ctx.can(n.perm));
+    const currentNav = nav.find((n) => n.key === screen) ?? nav[0]!;
     const initials = ctx.actor.displayName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
     const roles = ctx.actor.roleCodes.map((r) => ROLE_LABELS[r] ?? r).join(", ");
     body = (
-      <div className="shell">
+      <div className="shell no-status">
         <header className="topbar">
           <div className="brand">
             {theme.brand.logoDataUrl ? <img src={theme.brand.logoDataUrl} alt={brandName} /> : <span className="mark">{brandName.slice(0, 1).toUpperCase()}</span>}
             <span className="name">{brandName}</span>
           </div>
-          <nav>
-            {nav
-              .filter((n) => !n.perm || ctx.can(n.perm))
-              .map((n) => (
-                <button key={n.key} className={screen === n.key ? "active" : ""} onClick={() => setScreen(n.key)} aria-current={screen === n.key ? "page" : undefined}>
-                  <Icon name={n.icon} />
-                  {t(n.label)}
-                </button>
-              ))}
-          </nav>
+          <div ref={appMenuRef} style={{ position: "relative" }}>
+            <button className={`menu-btn${appMenuOpen ? " open" : ""}`} onClick={() => setAppMenuOpen((o) => !o)} aria-expanded={appMenuOpen}>
+              <Icon name="menu" size={20} />
+              <span>{t(currentNav.label)}</span>
+            </button>
+            {appMenuOpen && (
+              <div className="appmenu">
+                <div className="appmenu-grid">
+                  {visibleNav.map((n) => (
+                    <button key={n.key} className={screen === n.key ? "active" : ""} onClick={() => { setScreen(n.key); setAppMenuOpen(false); }}>
+                      <span className="appmenu-icon"><Icon name={n.icon} size={26} /></span>
+                      <span className="appmenu-label">{t(n.label)}</span>
+                      <span className="appmenu-hint">{n.hint}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="appmenu-foot">
+                  <span>{installation.branchName} · {installation.terminalName}</span>
+                  <span className="grow" />
+                  <span title="Ventes enregistrées sur ce poste, en attente d'envoi vers le serveur central">
+                    <Icon name="cloud" size={14} /> {pendingSync} à synchroniser
+                  </span>
+                  <span><Icon name="shield" size={14} /> Fonctionne hors ligne</span>
+                </div>
+              </div>
+            )}
+          </div>
+          {screen !== "sell" && ctx.can("sale.create") && (
+            <button className="back-to-sale" onClick={() => setScreen("sell")}>
+              <Icon name="cart" />
+              Retour à la vente
+            </button>
+          )}
           <span className="grow" />
+          <div className="indicators">
+            {pendingTheme && <span className="pill brand">Nouveau thème après la vente</span>}
+            {failedPrints > 0 && (
+              <button className="pill danger" onClick={() => setScreen("sales")}>
+                <Icon name="printer" size={15} /> {failedPrints} {t("printFailed").toLowerCase()}
+              </button>
+            )}
+            {backupSummary && backupSummary.level !== "ok" && (
+              <button className={`pill ${backupSummary.level === "warn" ? "warn" : "danger"}`} title={backupSummary.message ?? undefined} onClick={() => setScreen("settings")}>
+                <Icon name="alert" size={15} />
+                {backupSummary.pendingRestore ? "Restauration prête : relancer" : (backupSummary.short ?? "Sauvegarde à vérifier")}
+              </button>
+            )}
+            <button className={`pill ${session ? "ok" : "warn"}`} onClick={() => setScreen("cash")} title={session ? `${t("sessionOpen")} · ${session.openedByName} · ${time(session.openedAt)}` : t("noSession")}>
+              <span className="pill-dot" />
+              {session ? "Caisse ouverte" : "Caisse fermée"}
+            </button>
+          </div>
           <div ref={menuRef} style={{ position: "relative" }}>
             <button className="user-chip" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>
               <span className="avatar">{initials}</span>
@@ -276,30 +329,6 @@ export function App() {
           {screen === "stock" && <Stock ctx={ctx} />}
           {screen === "settings" && <Settings ctx={ctx} />}
         </main>
-        <footer className="statusbar">
-          <span>{installation.branchName} · {installation.terminalName}</span>
-          {session ? (
-            <span className="badge ok">{t("sessionOpen")} · {session.openedByName} · {time(session.openedAt)}</span>
-          ) : (
-            <span className="badge warn">{t("noSession")}</span>
-          )}
-          <span className={`badge ${pendingSync > 0 ? "warn" : "ok"}`}>{pendingSync} {t("pending")}</span>
-          {failedPrints > 0 && <span className="badge danger">{failedPrints} {t("printFailed")}</span>}
-          {pendingTheme && <span className="badge brand">Nouveau thème appliqué après la vente</span>}
-          {backupSummary && (
-            <span className={`badge ${backupSummary.level === "ok" ? "ok" : backupSummary.level === "warn" ? "warn" : "danger"}`} title={backupSummary.message ?? undefined}>
-              {backupSummary.pendingRestore
-                ? "Restauration prête : relancer Thunder"
-                : backupSummary.level === "ok"
-                  ? `Sauvegardé ${ago(backupSummary.lastLocalAt)}`
-                  : (backupSummary.short ?? "Sauvegarde : action requise")}
-            </span>
-          )}
-          <span className="grow" />
-          <span className="row" style={{ gap: 6 }}>
-            <Icon name={mode === "dark" ? "moon" : "sun"} size={14} /> Hors ligne : opérationnel · service local
-          </span>
-        </footer>
       </div>
     );
   }

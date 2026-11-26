@@ -19,7 +19,11 @@ const paths: Record<string, string> = {
   wifi: "M5 12.6a10 10 0 0 1 14 0 M8.5 16.1a5 5 0 0 1 7 0 M12 20h.01 M1.4 9a16 16 0 0 1 21.2 0",
   monitor: "M3 4h18v12H3z M8 20h8 M12 16v4",
   tablet: "M5 2h14v20H5z M12 18h.01",
-  phone: "M7 2h10v20H7z M12 18h.01"
+  phone: "M7 2h10v20H7z M12 18h.01",
+  menu: "M3 6h18 M3 12h18 M3 18h18",
+  back: "M15 18l-6-6 6-6",
+  cloud: "M17.5 19H8a6 6 0 1 1 5.7-7.9A4.5 4.5 0 1 1 17.5 19Z",
+  shield: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"
 };
 
 export type IconName = keyof typeof paths;
