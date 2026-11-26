@@ -255,3 +255,102 @@ tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 55%, transpa
   .brand .name { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---- Caisse tactile (commande · paiement · reçu) -------------------------- */
+.opos { display: grid; grid-template-columns: minmax(0, 1fr) 420px; height: 100%; overflow: hidden; }
+.opos.order-left { grid-template-columns: 420px minmax(0, 1fr); }
+.opos.order-left .opos-products { order: 2; }
+.opos.order-left .opos-order { order: 1; border-inline-start: 0; border-inline-end: 1px solid var(--border); }
+.opos-products { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: var(--gap); }
+.opos-search { display: flex; gap: 8px; }
+.opos-search .search { font-size: 1.08em; min-height: calc(var(--control-h) + 6px); padding-inline-start: 16px; box-shadow: var(--shadow-sm); }
+.opos-cats { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; flex: none; }
+.opos-cats button { flex: none; border-radius: 999px; min-height: calc(var(--control-h) - 6px); padding: 0 16px; box-shadow: none; gap: 8px; }
+.opos-cats button .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cat); }
+.opos-cats button.active { background: var(--primary); color: var(--primary-text); border-color: transparent; }
+.opos-cats button.active .dot { box-shadow: 0 0 0 2px var(--primary-text); }
+.ptiles { display: grid; grid-auto-rows: max-content; grid-template-columns: repeat(auto-fill, minmax(var(--tile-w), 1fr)); gap: 10px; overflow: auto; align-content: start; padding: 2px 2px 12px; }
+.ptile { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0; overflow: hidden; border-radius: var(--radius); text-align: start; gap: 0; min-height: 0; position: relative; }
+.ptile-art { position: relative; height: calc(var(--tile) * 0.8); display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--cat) 16%, var(--surface)); border-bottom: 3px solid var(--cat); }
+.ptile-initials { font-size: 1.7em; font-weight: 800; color: color-mix(in srgb, var(--cat) 78%, var(--text)); letter-spacing: 0.02em; }
+.ptile-price { position: absolute; top: 6px; inset-inline-end: 6px; background: var(--surface); color: var(--text); font-weight: 750; font-size: 0.82em; padding: 2px 8px; border-radius: 999px; box-shadow: var(--shadow-sm); font-variant-numeric: tabular-nums; }
+.ptile-name { padding: 8px 10px 10px; font-weight: 600; line-height: 1.2; font-size: 0.94em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; }
+.ptile-stock { position: absolute; top: 6px; inset-inline-start: 6px; font-size: 0.72em; background: var(--surface); color: var(--muted); padding: 1px 7px; border-radius: 999px; }
+.ptile-stock.out { background: var(--danger-bg); color: var(--danger); font-weight: 700; }
+.ptile:active:not(:disabled) { transform: scale(0.97); }
+
+.opos-order { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-inline-start: 1px solid var(--border); }
+.opos-order-head { display: flex; align-items: center; gap: 6px; padding: 6px 10px 6px 16px; border-bottom: 1px solid var(--border); min-height: 52px; }
+.opos-order-head .count { background: var(--primary); color: var(--primary-text); border-radius: 999px; padding: 0 7px; font-size: 0.8em; margin-inline-start: 4px; }
+.olines { flex: 1; overflow: auto; min-height: 80px; }
+.oempty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); padding: 24px; text-align: center; }
+.oempty-icon { font-size: 2.4em; opacity: 0.5; }
+.oline { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; box-shadow: none; text-align: start; min-height: 0; align-items: baseline; justify-content: stretch; }
+.oline:hover:not(:disabled) { background: var(--surface-2); }
+.oline.selected, .oline.selected:hover:not(:disabled) { background: var(--primary-soft); box-shadow: inset 4px 0 0 var(--primary); }
+[dir="rtl"] .oline.selected { box-shadow: inset -4px 0 0 var(--primary); }
+.oline.zero .oline-name { text-decoration: line-through; color: var(--muted); }
+.oline-name { font-weight: 600; }
+.oline-total { font-weight: 750; font-variant-numeric: tabular-nums; }
+.oline-detail { grid-column: 1 / -1; color: var(--muted); font-size: 0.88em; display: flex; gap: 4px; align-items: baseline; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.oline-detail strong { color: var(--text); }
+.oline-disc { margin-inline-start: 8px; background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 0 8px; font-weight: 600; }
+.editing { outline: 2px solid var(--primary); outline-offset: 1px; border-radius: 4px; padding: 0 4px; background: var(--surface); color: var(--primary-ink) !important; }
+.ototal { padding: 10px 16px; border-top: 1px solid var(--border); background: var(--surface); }
+.ototal-grand { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.6em; font-weight: 800; font-variant-numeric: tabular-nums; }
+.opad { padding: 10px; border-top: 1px solid var(--border); background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
+.numpad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.numpad.three { grid-template-columns: repeat(3, 1fr); }
+.numpad button { min-height: 52px; font-size: 1.22em; font-weight: 600; padding: 0; border-radius: calc(var(--radius) - 2px); font-variant-numeric: tabular-nums; }
+.numpad button.mode { font-size: 0.95em; background: var(--surface-2); }
+.numpad button.mode.active { background: var(--primary); color: var(--primary-text); border-color: transparent; }
+.numpad button.danger-soft { color: var(--danger); }
+.numpad button.span2 { grid-column: span 2; }
+.opad-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 6px; }
+.opad-actions > button { min-height: 60px; line-height: 1.15; }
+.opay { flex-direction: column; gap: 0; font-size: 1.2em; font-weight: 750; }
+.opay-amount { font-size: 0.8em; font-weight: 600; opacity: 0.9; font-variant-numeric: tabular-nums; }
+button.linklike { background: transparent; border: 0; box-shadow: none; color: var(--warn); min-height: 0; padding: 4px; text-decoration: underline; font-size: 0.9em; }
+button.linklike:hover:not(:disabled) { background: transparent; }
+.pay-display { font-size: 2em; font-weight: 800; text-align: center; padding: 10px; border-radius: var(--radius); background: var(--surface-2); font-variant-numeric: tabular-nums; }
+.kbd { font-size: 0.62em; font-weight: 600; border: 1px solid currentColor; border-radius: 6px; padding: 1px 6px; opacity: 0.75; margin-inline-start: 10px; }
+
+.paysc { display: grid; grid-template-rows: auto 1fr; height: 100%; overflow: hidden; }
+.paysc-head { display: flex; align-items: center; gap: 12px; padding: 10px var(--gap); background: var(--surface); border-bottom: 1px solid var(--border); }
+.paysc-head h1 { margin: 0; text-align: center; font-size: 1.4em; }
+.paysc-validate { min-width: 220px; font-size: 1.2em; }
+.paysc-body { display: grid; grid-template-columns: 260px minmax(0, 1fr) 340px; min-height: 0; }
+.paysc-methods { padding: var(--gap); display: flex; flex-direction: column; gap: 8px; border-inline-end: 1px solid var(--border); background: var(--surface); overflow: auto; }
+.paymethod { justify-content: flex-start; min-height: 64px; font-size: 1.08em; font-weight: 600; gap: 12px; }
+.paymethod-icon { font-size: 1.4em; }
+.paysc-center { padding: 20px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+.paysc-summary { text-align: center; padding: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow-sm); }
+.paysc-label { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.85em; color: var(--muted); font-weight: 700; }
+.paysc-big { font-size: 3.2em; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; margin: 4px 0; }
+.paysc-big.ok { color: var(--ok); }
+.paysc-big.warn { color: var(--warn); }
+.paylines { display: flex; flex-direction: column; gap: 6px; }
+.payline { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; font-size: 1.1em; }
+.payline strong { font-variant-numeric: tabular-nums; }
+.payline.selected { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
+.paysc-pad { padding: var(--gap); background: var(--surface-2); border-inline-start: 1px solid var(--border); display: flex; align-items: flex-start; }
+.paysc-pad .numpad { width: 100%; }
+.paysc-pad .numpad button { min-height: 72px; font-size: 1.4em; }
+.paysc-pad .numpad button.mode { font-size: 1.05em; }
+
+.rcsc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 460px); height: 100%; overflow: hidden; }
+.rcsc-main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; }
+.rcsc-main h1 { margin: 0; font-size: 2em; }
+.rcsc-check { width: 88px; height: 88px; border-radius: 50%; background: var(--ok-bg); color: var(--ok); display: flex; align-items: center; justify-content: center; font-size: 3em; font-weight: 800; }
+.rcsc-change { display: flex; flex-direction: column; margin: 12px 0; padding: 14px 40px; border-radius: calc(var(--radius) + 6px); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-md); }
+.rcsc-change span { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.85em; color: var(--muted); font-weight: 700; }
+.rcsc-change strong { font-size: 2.6em; color: var(--ok); font-variant-numeric: tabular-nums; }
+.rcsc-next { min-height: 76px; min-width: 340px; font-size: 1.35em; font-weight: 750; margin-top: 14px; }
+.rcsc-ticket { padding: var(--gap); background: var(--surface-2); border-inline-start: 1px solid var(--border); overflow: auto; }
+@media (max-width: 1100px) {
+  .opos, .opos.order-left { grid-template-columns: minmax(0, 1fr) 360px; }
+  .paysc-body { grid-template-columns: 200px minmax(0, 1fr) 280px; }
+}
+.ptiles-more { grid-column: 1 / -1; min-height: 52px; }
+@media (max-height: 760px) { .opos .numpad button { min-height: 40px; } .opad-actions > button { min-height: 50px; } .ototal-grand { font-size: 1.35em; } .opad { padding: 8px; gap: 6px; } .paysc-pad .numpad button { min-height: 56px; } .paysc-big { font-size: 2.6em; } }
+@media (max-height: 620px) { .opos .numpad button { min-height: 34px; font-size: 1.05em; } .opad-actions > button { min-height: 44px; } .opos-order-head { min-height: 42px; } .ototal { padding: 6px 16px; } .olines { min-height: 60px; } }

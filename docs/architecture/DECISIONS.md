@@ -125,3 +125,21 @@ Signature de code et mises à jour automatiques : prévues via `CSC_LINK`, non a
 Portail distant (VPN), licence signée, sauvegardes planifiées vers support externe, éditeur de ticket/thème,
 modules restaurant/coiffure, agent IA, clients/fidélité, multi-caisses. Le schéma les prévoit (tables `receipt_template`,
 `theme`, `outbox_event`, `tenant/branch/terminal`).
+
+## D16 — Écran de vente « tactile » inspiré des caisses du marché (2026-11-26)
+
+Retour du gérant : l'écran de vente n'était pas assez simple. Il suit désormais le parcours habituel des caisses
+tactiles (type Odoo POS), en trois écrans :
+
+1. **Commande** — tous les articles en tuiles colorées par catégorie (pastilles de catégorie, Favoris, recherche/
+   douchette) ; à côté, le ticket et un **pavé numérique** : on touche une ligne puis `Qté` ou `% Remise` et on tape
+   la valeur (la première touche remplace, `⌫` deux fois supprime la ligne). Gros bouton **Paiement** avec le total.
+   Si la caisse est fermée, l'ouverture (fond de caisse au pavé) se fait directement ici.
+2. **Paiement** (plein écran) — toucher un moyen de paiement ajoute une ligne pour le reste dû ; pavé + billets
+   rapides (+20, +50, +100, +200 : le premier billet remplace, les suivants s'additionnent) ; le **rendu** s'affiche en
+   grand ; `Valider` (Entrée). Taper un montant sans choisir de moyen = espèces.
+3. **Reçu** (plein écran) — « Paiement réussi », rendu, impression automatique si configurée, gros bouton
+   **Nouvelle commande** (Entrée).
+
+Inchangé : le moteur recalcule et vérifie tout (plafonds de remise, rendu uniquement sur espèces, idempotence).
+Grands catalogues : 120 tuiles affichées puis « Afficher plus » ; la recherche reste le moyen rapide.

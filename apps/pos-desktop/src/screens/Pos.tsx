@@ -7,6 +7,14 @@ import type { AppContextValue } from "../App.tsx";
 import { printSale, type PrinterSettingsView } from "../print.ts";
 import { useTheme } from "../theme.tsx";
 
+/*
+ * Écran de vente organisé comme les caisses tactiles courantes (type Odoo POS) :
+ *   1. Commande : articles par catégorie à toucher + ticket avec pavé numérique (Qté / % Remise) ;
+ *   2. Paiement : plein écran — toucher un moyen de paiement, taper le montant, « Valider » ;
+ *   3. Reçu     : plein écran — rendu en grand, impression, « Nouvelle commande ».
+ * Le moteur reste l'autorité : prix, taxes, plafonds de remise et paiements sont revérifiés par le service.
+ */
+
 interface CartLine {
   productId: string;
   label: string;
@@ -18,35 +26,95 @@ interface CartLine {
   discountReason?: string;
 }
 
+interface Category {
+  id: string;
+  name: string;
+  color: string | null;
+  productCount: number;
+}
+
 type PayMethod = "cash" | "card_terminal" | "mobile" | "other";
+type Phase = "order" | "payment" | "receipt";
+type PadMode = "qty" | "discount";
+
+/** Tuiles affichées d'un coup (grands catalogues : « Afficher plus », ou la recherche). */
+const PAGE = 120;
+
+const TILE_COLORS =["#2563eb", "#0d9488", "#d97706", "#7c3aed", "#db2777", "#059669", "#dc2626", "#0891b2", "#65a30d", "#9333ea"];
+
+function colorFor(key: string): string {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return TILE_COLORS[h % TILE_COLORS.length]!;
+}
+
+function initialsOf(name: string): string {
+  const words = name.replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(Boolean);
+  return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? words[0]?.[1] ?? "")).toUpperCase();
+}
+
+/** Saisie au pavé : chiffres, une virgule, au plus `decimals` décimales. */
+function pushKey(buffer: string, key: string, decimals: number): string {
+  if (key === ",") return buffer.includes(".") || decimals === 0 ? buffer : (buffer || "0") + ".";
+  const dot = buffer.indexOf(".");
+  if (dot >= 0 && buffer.length - dot - 1 >= decimals) return buffer;
+  if (buffer === "0") return key;
+  if (buffer.replace(".", "").length >= 9) return buffer;
+  return buffer + key;
+}
+
+const toNumber = (buffer: string) => (buffer === "" || buffer === "." ? 0 : Number(buffer));
+const toMinor = (buffer: string) => Math.round(toNumber(buffer) * 100);
+const minorToBuffer = (minor: number) => (minor % 100 === 0 ? String(minor / 100) : (minor / 100).toFixed(2));
 
 export function Pos({ ctx }: { ctx: AppContextValue }) {
   const { t } = useT();
+  const { theme, setPosBusy } = useTheme();
+  const [phase, setPhase] = useState<Phase>("order");
+  const [products, setProducts] = useState<ProductView[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [category, setCategoryState] = useState<string>("all");
+  const [limit, setLimit] = useState(PAGE);
+  const setCategory = (c: string) => {
+    setCategoryState(c);
+    setLimit(PAGE);
+  };
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<ProductView[]>([]);
-  const [favorites, setFavorites] = useState<ProductView[]>([]);
+  const [results, setResults] = useState<ProductView[] | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
+  const [padMode, setPadMode] = useState<PadMode>("qty");
+  const [buffer, setBuffer] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: "error" | "warn" | "ok"; text: string; unknownCode?: string } | null>(null);
-  const [paying, setPaying] = useState(false);
   const [held, setHeld] = useState<{ id: string; label: string | null; userName: string; lineCount: number }[]>([]);
   const [showHeld, setShowHeld] = useState(false);
+  const [openPrompt, setOpenPrompt] = useState(true);
   const [done, setDone] = useState<{ sale: SaleView; receipt: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const { theme, setPosBusy } = useTheme();
 
-  // Vente en cours (panier, paiement ou ticket affiché) : un nouveau thème attend la fin de la vente.
+  // Vente en cours (ticket, paiement ou reçu affiché) : un nouveau thème attend la fin de la vente.
   useEffect(() => {
-    setPosBusy(cart.length > 0 || paying || !!done);
-  }, [cart.length, paying, done, setPosBusy]);
+    setPosBusy(cart.length > 0 || phase !== "order");
+  }, [cart.length, phase, setPosBusy]);
   useEffect(() => () => setPosBusy(false), [setPosBusy]);
 
-  const loadFavorites = useCallback(() => get<ProductView[]>("/catalog/favorites").then(setFavorites).catch(() => undefined), []);
+  const loadCatalog = useCallback(async () => {
+    try {
+      const [p, c] = await Promise.all([get<ProductView[]>("/catalog/products?limit=1000"), get<Category[]>("/catalog/categories")]);
+      setProducts(p);
+      setCategories(c.filter((x) => x.productCount > 0));
+    } catch (e) {
+      setMessage({ kind: "error", text: describeError(e) });
+    }
+  }, []);
   const loadHeld = useCallback(() => get<typeof held>("/sales/held").then(setHeld).catch(() => undefined), []);
   useEffect(() => {
-    void loadFavorites();
+    void loadCatalog();
     void loadHeld();
-  }, [loadFavorites, loadHeld]);
+  }, [loadCatalog, loadHeld]);
+
+  const categoryColor = useMemo(() => new Map(categories.map((c) => [c.id, c.color ?? colorFor(c.id)])), [categories]);
+  const hasFavorites = products.some((p) => p.isFavorite);
 
   const computed = useMemo(() => {
     if (cart.length === 0) return null;
@@ -54,7 +122,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
       const inputs: SaleLineInput[] = cart.map((l) => ({
         productId: l.productId,
         label: l.label,
-        qtyMilli: l.qtyMilli,
+        qtyMilli: Math.max(1, l.qtyMilli),
         unitPriceMinor: l.unitPriceMinor,
         taxRateBp: l.taxRateBp,
         priceIncludesTax: l.priceIncludesTax,
@@ -66,40 +134,54 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
     }
   }, [cart]);
 
+  // La ligne sélectionnée (souvent la dernière ajoutée) reste visible dans le ticket.
+  useEffect(() => {
+    if (selected !== null) document.querySelector(".oline.selected")?.scrollIntoView({ block: "nearest" });
+  }, [selected, cart.length]);
+
+  const selectLine = (idx: number | null) => {
+    setSelected(idx);
+    setBuffer(null);
+  };
+
   const addProduct = (p: ProductView, qtyMilli = 1000) => {
     setCart((c) => {
       const idx = c.findIndex((l) => l.productId === p.id && !l.discountBp);
       if (idx >= 0) {
         const next = [...c];
-        next[idx] = { ...next[idx]!, qtyMilli: next[idx]!.qtyMilli + qtyMilli };
+        next[idx] = { ...next[idx]!, qtyMilli: Math.max(0, next[idx]!.qtyMilli) + qtyMilli };
         setSelected(idx);
         return next;
       }
       setSelected(c.length);
       return [...c, { productId: p.id, label: p.name, unitPriceMinor: p.priceMinor, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, qtyMilli }];
     });
+    setBuffer(null);
+    setPadMode("qty");
     if (p.trackStock && p.stockMilli !== null && p.stockMilli - qtyMilli < 0) {
       setMessage({ kind: "warn", text: `Stock insuffisant pour « ${p.name} » (${fmtQty(p.stockMilli)} en stock). Vente autorisée, écart à régulariser.` });
     } else setMessage(null);
-    setQuery("");
-    setResults([]);
+    if (query) {
+      setQuery("");
+      setResults(null);
+    }
     searchRef.current?.focus();
   };
 
-  const runSearch = useCallback(async (q: string) => {
-    if (!q.trim()) return setResults([]);
-    try {
-      const r = await get<{ exact: boolean; products: ProductView[] }>(`/catalog/search?q=${encodeURIComponent(q)}`);
-      setResults(r.products);
-    } catch (e) {
-      setMessage({ kind: "error", text: describeError(e) });
-    }
-  }, []);
-
+  // Recherche (nom, référence, code) pendant la frappe ; Entrée = code-barres exact (douchette).
   useEffect(() => {
-    const id = setTimeout(() => void runSearch(query), 150);
+    const q = query.trim();
+    if (!q) {
+      setResults(null);
+      return;
+    }
+    const id = setTimeout(() => {
+      get<{ exact: boolean; products: ProductView[] }>(`/catalog/search?q=${encodeURIComponent(q)}`)
+        .then((r) => setResults(r.products))
+        .catch((e) => setMessage({ kind: "error", text: describeError(e) }));
+    }, 150);
     return () => clearTimeout(id);
-  }, [query, runSearch]);
+  }, [query]);
 
   const onSearchEnter = async () => {
     const code = query.trim();
@@ -109,39 +191,59 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
       addProduct(r.product, r.qtyMilli);
     } catch (e) {
       if (e instanceof ApiError && e.code === "UNKNOWN_BARCODE") {
-        if (results.length === 1) return addProduct(results[0]!);
+        if (results?.length === 1) return addProduct(results[0]!);
         setMessage({ kind: "warn", text: `${t("unknownCode")} (${code})`, unknownCode: code });
       } else setMessage({ kind: "error", text: describeError(e) });
     }
   };
 
-  const changeQty = (idx: number, delta: number) =>
-    setCart((c) => c.map((l, i) => (i === idx ? { ...l, qtyMilli: Math.max(1000, l.qtyMilli + delta * 1000) } : l)));
-  const setQty = (idx: number, value: string) => {
-    const n = Number(value.replace(",", "."));
-    if (!Number.isFinite(n) || n <= 0) return;
-    setCart((c) => c.map((l, i) => (i === idx ? { ...l, qtyMilli: Math.round(n * 1000) } : l)));
-  };
   const removeLine = (idx: number) => {
+    const nextLen = cart.length - 1;
     setCart((c) => c.filter((_, i) => i !== idx));
-    setSelected(null);
+    selectLine(nextLen > 0 ? Math.min(idx, nextLen - 1) : null);
   };
-  const setDiscount = (idx: number, pct: string, reason: string) => {
-    const n = Number(pct.replace(",", "."));
-    const bp = Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+
+  const applyBuffer = (idx: number, next: string) => {
+    const n = toNumber(next);
+    if (padMode === "qty") {
+      setBuffer(next);
+      // 0 provisoire : la ligne reste affichée ; un second ⌫ la supprime.
+      setCart((c) => c.map((l, i) => (i === idx ? { ...l, qtyMilli: Math.round(n * 1000) } : l)));
+      return;
+    }
+    const bp = Math.round(Math.min(n, 100) * 100);
     if (bp > ctx.actor.maxLineDiscountBp) {
       setMessage({ kind: "error", text: `Remise au-delà de votre plafond (${ctx.actor.maxLineDiscountBp / 100} %).` });
       return;
     }
-    setCart((c) => c.map((l, i) => (i === idx ? { ...l, discountBp: bp || undefined, discountReason: reason || undefined } : l)));
+    setBuffer(next);
+    setMessage(null);
+    setCart((c) => c.map((l, i) => (i === idx ? { ...l, discountBp: bp || undefined } : l)));
+  };
+
+  /** Pavé du ticket : la première touche remplace la valeur de la ligne, les suivantes complètent. */
+  const padPress = (key: string) => {
+    if (selected === null || !cart[selected]) return;
+    if (key === "del") {
+      if (buffer === "" && padMode === "qty") return removeLine(selected);
+      return applyBuffer(selected, buffer === null ? "" : buffer.slice(0, -1));
+    }
+    applyBuffer(selected, pushKey(buffer ?? "", key, padMode === "qty" ? 3 : 2));
+  };
+
+  const switchMode = (m: PadMode) => {
+    setPadMode(m);
+    setBuffer(null);
   };
 
   const holdCart = async () => {
-    if (cart.length === 0) return;
+    const lines = cart.filter((l) => l.qtyMilli > 0);
+    if (lines.length === 0) return;
     try {
-      await post("/sales/hold", { cart: { lines: cart.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, ...(l.discountBp ? { discount: { kind: "percent", value: l.discountBp, reason: l.discountReason } } : {}) })) } });
+      await post("/sales/hold", { cart: { lines: lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, ...(l.discountBp ? { discount: { kind: "percent", value: l.discountBp, reason: l.discountReason } } : {}) })) } });
       setCart([]);
-      setMessage({ kind: "ok", text: "Panier mis en attente." });
+      selectLine(null);
+      setMessage({ kind: "ok", text: "Commande mise en attente." });
       await loadHeld();
     } catch (e) {
       setMessage({ kind: "error", text: describeError(e) });
@@ -157,6 +259,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
         lines.push({ productId: p.id, label: p.name, unitPriceMinor: p.priceMinor, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, qtyMilli: l.qtyMilli, ...(l.discount ? { discountBp: l.discount.value, discountReason: l.discount.reason } : {}) });
       }
       setCart(lines);
+      selectLine(lines.length ? lines.length - 1 : null);
       setShowHeld(false);
       await loadHeld();
     } catch (e) {
@@ -164,11 +267,20 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
     }
   };
 
+  const hasZero = cart.some((l) => l.qtyMilli <= 0);
+  const canPay = cart.length > 0 && !hasZero && !!ctx.session && !!computed;
+  const goPay = () => {
+    if (canPay) setPhase("payment");
+    else if (hasZero) setMessage({ kind: "warn", text: "Une ligne a une quantité de 0 : corrigez-la ou supprimez-la (⌫)." });
+    else if (!ctx.session) setOpenPrompt(true);
+  };
+
   useEffect(() => {
+    if (phase !== "order") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F12") {
         e.preventDefault();
-        if (cart.length && !paying && !done) setPaying(true);
+        goPay();
       } else if (e.key === "F9") {
         e.preventDefault();
         void holdCart();
@@ -176,152 +288,516 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
         e.preventDefault();
         searchRef.current?.focus();
       } else if (e.key === "Escape") {
-        setPaying(false);
         setShowHeld(false);
+        setQuery("");
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart, paying, done]);
+  }, [cart, phase, ctx.session, computed]);
 
   const onSaleDone = async (sale: SaleView) => {
     const receipt = await getText(`/sales/${sale.id}/receipt`).catch(() => "");
     setDone({ sale, receipt });
-    setPaying(false);
+    setPhase("receipt");
     setCart([]);
-    setSelected(null);
+    selectLine(null);
+    setMessage(null);
     await ctx.refreshSession();
-    await loadFavorites();
+    void loadCatalog(); // stocks à jour sur les tuiles
   };
 
-  const shown = query.trim() ? results : favorites;
+  const newOrder = useCallback(() => {
+    setDone(null);
+    setPhase("order");
+    setTimeout(() => searchRef.current?.focus(), 0);
+  }, []);
+
+  if (phase === "payment" && computed) {
+    return <PaymentScreen ctx={ctx} totalMinor={computed.totals.totalMinor} cart={cart} onBack={() => setPhase("order")} onDone={onSaleDone} />;
+  }
+  if (phase === "receipt" && done) {
+    return <ReceiptScreen ctx={ctx} sale={done.sale} receipt={done.receipt} onNext={newOrder} />;
+  }
+
+  const shown = results ?? products.filter((p) => (category === "all" ? true : category === "fav" ? p.isFavorite : p.categoryId === category));
+  const current = selected !== null ? cart[selected] : undefined;
+  const itemCount = cart.reduce((a, l) => a + (l.qtyMilli % 1000 === 0 ? l.qtyMilli / 1000 : 1), 0);
 
   return (
-    <div className={`pos${theme.layout.cartSide === "left" ? " cart-left" : ""}`}>
-      <section className="pos-left">
-        <input
-          ref={searchRef}
-          className="search"
-          autoFocus
-          placeholder={t("search")}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void onSearchEnter();
-            }
-          }}
-        />
+    <div className={`opos${theme.layout.cartSide === "left" ? " order-left" : ""}`}>
+      {/* ——— Articles ——— */}
+      <section className="opos-products">
+        <div className="opos-search">
+          <input
+            ref={searchRef}
+            className="search"
+            autoFocus
+            placeholder={t("search")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void onSearchEnter();
+              }
+            }}
+          />
+          {query && (
+            <button className="ghost" onClick={() => { setQuery(""); searchRef.current?.focus(); }}>
+              Effacer
+            </button>
+          )}
+        </div>
+        {!query && (
+          <div className="opos-cats">
+            <button className={category === "all" ? "active" : ""} onClick={() => setCategory("all")}>Tous</button>
+            {hasFavorites && (
+              <button className={category === "fav" ? "active" : ""} onClick={() => setCategory("fav")}>★ {t("favorites")}</button>
+            )}
+            {categories.map((c) => (
+              <button key={c.id} className={category === c.id ? "active" : ""} onClick={() => setCategory(c.id)} style={{ "--cat": categoryColor.get(c.id) } as React.CSSProperties}>
+                <span className="dot" />
+                {c.name}
+              </button>
+            ))}
+          </div>
+        )}
         {message && (
           <div className={`alert ${message.kind}`}>
             {message.text}
             {message.unknownCode && ctx.can("catalog.edit") && (
-              <QuickCreate code={message.unknownCode} onCreated={(p) => { setMessage(null); addProduct(p); }} />
+              <QuickCreate code={message.unknownCode} onCreated={(p) => { setMessage(null); addProduct(p); void loadCatalog(); }} />
             )}
           </div>
         )}
-        {!ctx.session && <div className="alert warn">{t("noSession")} Ouvrir la caisse dans l'onglet « {t("cash")} » avant d'encaisser.</div>}
-        <div className="muted">{query.trim() ? `${results.length} résultat(s)` : t("favorites")}</div>
-        <div className="tiles">
-          {shown.map((p) => (
-            <button key={p.id} className="tile" onClick={() => addProduct(p)}>
-              <span className="name">{p.name}</span>
-              <span className="foot">
-                <span className="price">{money(p.priceMinor, ctx.currency)}</span>
+        {query && <div className="muted small">{results === null ? "Recherche…" : `${results.length} résultat(s) pour « ${query} »`}</div>}
+        <div className="ptiles">
+          {shown.slice(0, limit).map((p) => {
+            const color = (p.categoryId && categoryColor.get(p.categoryId)) || colorFor(p.categoryId ?? p.id);
+            const out = p.trackStock && p.stockMilli !== null && p.stockMilli <= 0;
+            return (
+              <button key={p.id} className="ptile" onClick={() => addProduct(p)} style={{ "--cat": color } as React.CSSProperties} title={p.name}>
+                <span className="ptile-art">
+                  <span className="ptile-initials">{initialsOf(p.name)}</span>
+                  <span className="ptile-price">{money(p.priceMinor, ctx.currency)}</span>
+                </span>
+                <span className="ptile-name">{p.name}</span>
                 {theme.layout.showStockOnTiles && p.trackStock && p.stockMilli !== null && (
-                  <span className={`stock${p.stockMilli <= 0 ? " badge warn" : ""}`}>{fmtQty(p.stockMilli)} {p.unit}</span>
+                  <span className={`ptile-stock${out ? " out" : ""}`}>{out ? "Rupture" : `${fmtQty(p.stockMilli)} ${p.unit}`}</span>
                 )}
-              </span>
+              </button>
+            );
+          })}
+          {shown.length === 0 && <div className="muted" style={{ padding: 12 }}>{query ? "Aucun article trouvé." : "Aucun article dans cette catégorie."}</div>}
+          {shown.length > limit && (
+            <button className="ptiles-more" onClick={() => setLimit((l) => l + PAGE)}>
+              Afficher plus ({shown.length - limit} autres articles)
             </button>
-          ))}
-          {shown.length === 0 && <div className="muted">Aucun article. Ajoutez des favoris dans le catalogue.</div>}
+          )}
         </div>
       </section>
 
-      <section className="pos-right">
-        <div className="row">
-          <h2 className="grow">{t("cart")}</h2>
-          <button onClick={() => setShowHeld(true)} disabled={held.length === 0}>{t("held")} ({held.length})</button>
-          <button className="ghost" onClick={() => { setCart([]); setSelected(null); }} disabled={cart.length === 0}>{t("clear")}</button>
+      {/* ——— Ticket + pavé ——— */}
+      <section className="opos-order">
+        <div className="opos-order-head">
+          <strong className="grow">Commande en cours</strong>
+          {held.length > 0 && (
+            <button className="ghost" onClick={() => setShowHeld(true)}>
+              En attente <span className="count">{held.length}</span>
+            </button>
+          )}
+          {cart.length > 0 && <button className="ghost" onClick={() => { setCart([]); selectLine(null); }}>{t("clear")}</button>}
         </div>
-        <div className="cart">
-          {cart.length === 0 && <div className="muted" style={{ padding: 14 }}>{t("emptyCart")}</div>}
+        <div className="olines">
+          {cart.length === 0 && (
+            <div className="oempty">
+              <span className="oempty-icon" aria-hidden>🛒</span>
+              <span>Touchez un article ou scannez un code-barres</span>
+            </div>
+          )}
           {cart.map((l, idx) => {
             const cl = computed?.lines[idx];
+            const editing = selected === idx && buffer !== null;
             return (
-              <div key={idx} className={`cart-line ${selected === idx ? "selected" : ""}`} onClick={() => setSelected(idx)}>
-                <div>
-                  <div className="label">{l.label}</div>
-                  <div className="detail">
-                    {fmtQty(l.qtyMilli)} × {money(l.unitPriceMinor, ctx.currency)}
-                    {l.discountBp ? ` · remise ${l.discountBp / 100} %` : ""}
-                  </div>
-                  {selected === idx && (
-                    <div className="qty-controls" onClick={(e) => e.stopPropagation()}>
-                      <button onClick={() => changeQty(idx, -1)}>−</button>
-                      <input style={{ width: 80, minHeight: 36 }} defaultValue={fmtQty(l.qtyMilli)} onBlur={(e) => setQty(idx, e.target.value)} />
-                      <button onClick={() => changeQty(idx, 1)}>+</button>
-                      {ctx.actor.maxLineDiscountBp > 0 && (
-                        <input style={{ width: 90, minHeight: 36 }} placeholder={t("discount")} defaultValue={l.discountBp ? String(l.discountBp / 100) : ""} onBlur={(e) => setDiscount(idx, e.target.value, l.discountReason ?? "")} />
-                      )}
-                      <button className="danger" onClick={() => removeLine(idx)}>{t("remove")}</button>
-                    </div>
+              <button key={idx} className={`oline${selected === idx ? " selected" : ""}${l.qtyMilli <= 0 ? " zero" : ""}`} onClick={() => selectLine(idx)}>
+                <span className="oline-name">{l.label}</span>
+                <span className="oline-total">{cl && l.qtyMilli > 0 ? money(cl.netMinor, ctx.currency) : "—"}</span>
+                <span className="oline-detail">
+                  <strong className={editing && padMode === "qty" ? "editing" : ""}>{editing && padMode === "qty" ? buffer || "0" : fmtQty(l.qtyMilli)}</strong>
+                  {" × "}
+                  {money(l.unitPriceMinor, ctx.currency)}
+                  {(!!l.discountBp || (editing && padMode === "discount")) && (
+                    <span className={`oline-disc${editing && padMode === "discount" ? " editing" : ""}`}>
+                      remise {editing && padMode === "discount" ? buffer || "0" : String((l.discountBp ?? 0) / 100).replace(".", ",")} %
+                    </span>
                   )}
-                </div>
-                <div className="amount">{cl ? money(cl.netMinor, ctx.currency) : ""}</div>
-              </div>
+                </span>
+              </button>
             );
           })}
         </div>
-        <div className="totals">
-          {computed && computed.totals.discountMinor > 0 && (
-            <>
-              <div className="line"><span>{t("subtotal")}</span><span>{money(computed.totals.grossMinor, ctx.currency)}</span></div>
-              <div className="line"><span>{t("discounts")}</span><span>−{money(computed.totals.discountMinor, ctx.currency)}</span></div>
-            </>
-          )}
-          <div className="line grand"><span>{t("total")}</span><span>{money(computed?.totals.totalMinor ?? 0, ctx.currency)}</span></div>
-          <div className="line muted"><span>{t("taxes")}</span><span>{money(computed?.totals.taxMinor ?? 0, ctx.currency)}</span></div>
-          <div className="actions">
-            <button onClick={() => void holdCart()} disabled={cart.length === 0}>{t("hold")}</button>
-            <button onClick={() => searchRef.current?.focus()}>F2 · {t("search").split(" ")[0]}</button>
-            <button className="primary big pay" disabled={cart.length === 0 || !ctx.session} onClick={() => setPaying(true)}>{t("pay")}</button>
+        <div className="ototal">
+          <div className="row">
+            <span className="grow muted small">
+              {itemCount} article(s)
+              {computed && computed.totals.discountMinor > 0 ? ` · remises −${money(computed.totals.discountMinor, ctx.currency)}` : ""}
+            </span>
+            <span className="muted small">{t("taxes")} {money(computed?.totals.taxMinor ?? 0, ctx.currency)}</span>
           </div>
+          <div className="ototal-grand">
+            <span>{t("total")}</span>
+            <span>{money(computed?.totals.totalMinor ?? 0, ctx.currency)}</span>
+          </div>
+        </div>
+        <div className="opad">
+          <div className="numpad">
+            {["1", "2", "3"].map((k) => <button key={k} disabled={!current} onClick={() => padPress(k)}>{k}</button>)}
+            <button className={`mode${padMode === "qty" ? " active" : ""}`} disabled={!current} onClick={() => switchMode("qty")}>Qté</button>
+            {["4", "5", "6"].map((k) => <button key={k} disabled={!current} onClick={() => padPress(k)}>{k}</button>)}
+            <button
+              className={`mode${padMode === "discount" ? " active" : ""}`}
+              disabled={!current || ctx.actor.maxLineDiscountBp === 0}
+              onClick={() => switchMode("discount")}
+              title={ctx.actor.maxLineDiscountBp === 0 ? "Remises non autorisées pour votre compte" : `Jusqu'à ${ctx.actor.maxLineDiscountBp / 100} %`}
+            >
+              % Remise
+            </button>
+            {["7", "8", "9"].map((k) => <button key={k} disabled={!current} onClick={() => padPress(k)}>{k}</button>)}
+            <button className="mode danger-soft" disabled={!current} onClick={() => selected !== null && removeLine(selected)}>Supprimer</button>
+            <button disabled={!current} onClick={() => padPress(",")}>,</button>
+            <button disabled={!current} onClick={() => padPress("0")}>0</button>
+            <button className="span2" disabled={!current} onClick={() => padPress("del")} aria-label="Effacer">⌫</button>
+          </div>
+          <div className="opad-actions">
+            <button disabled={cart.length === 0} onClick={() => void holdCart()} title="Mettre la commande en attente (F9)">Attente</button>
+            <button className="primary opay" disabled={cart.length === 0} onClick={goPay} title="F12">
+              <span>Paiement</span>
+              <span className="opay-amount">{money(computed?.totals.totalMinor ?? 0, ctx.currency)}</span>
+            </button>
+          </div>
+          {!ctx.session && (
+            <button className="linklike" onClick={() => setOpenPrompt(true)}>
+              Caisse fermée : l'ouvrir pour encaisser
+            </button>
+          )}
         </div>
       </section>
 
-      {paying && computed && (
-        <PaymentModal ctx={ctx} totalMinor={computed.totals.totalMinor} cart={cart} onCancel={() => setPaying(false)} onDone={onSaleDone} />
-      )}
+      {!ctx.session && openPrompt && <OpenSessionDialog ctx={ctx} onClose={() => setOpenPrompt(false)} />}
       {showHeld && (
         <div className="modal-backdrop" onClick={() => setShowHeld(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{t("held")}</h2>
+            <h2>Commandes en attente</h2>
             {held.map((h) => (
               <div key={h.id} className="row" style={{ padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
-                <span className="grow">{h.label ?? "Panier"} · {h.lineCount} ligne(s) · {h.userName}</span>
+                <span className="grow">{h.label ?? "Commande"} · {h.lineCount} ligne(s) · {h.userName}</span>
                 <button className="primary" onClick={() => void resumeHeld(h.id)}>{t("resume")}</button>
               </div>
             ))}
+            {cart.length > 0 && <p className="muted small">La commande en cours sera remplacée : mettez-la d'abord en attente si besoin.</p>}
           </div>
         </div>
       )}
-      {done && (
-        <div className="modal-backdrop">
-          <div className="modal">
-            <h2>{t("receipt")} {done.sale.number}</h2>
-            <div className="alert ok">
-              Vente enregistrée. {t("change")} : <strong>{money(done.sale.changeMinor, ctx.currency)}</strong>
+    </div>
+  );
+}
+
+/** Ouverture de caisse directement depuis l'écran de vente (fond de caisse au pavé). */
+function OpenSessionDialog({ ctx, onClose }: { ctx: AppContextValue; onClose: () => void }) {
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const allowed = ctx.can("cash.open");
+  const press = (k: string) => setAmount((a) => (k === "del" ? a.slice(0, -1) : pushKey(a, k, 2)));
+  const open = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await post("/cash/open", { openingMinor: toMinor(amount) });
+      await ctx.refreshSession();
+      onClose();
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return onClose();
+      if (!allowed) return;
+      if (/^\d$/.test(e.key)) press(e.key);
+      else if (e.key === "," || e.key === ".") press(",");
+      else if (e.key === "Backspace") press("del");
+      else if (e.key === "Enter") void open();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amount, allowed, busy]);
+
+  return (
+    <div className="modal-backdrop">
+      <div className="modal" style={{ width: "min(420px, 100%)" }}>
+        <h2>Ouverture de la caisse</h2>
+        {!allowed ? (
+          <div className="stack">
+            <p style={{ margin: 0 }}>La caisse n'est pas ouverte sur ce poste et votre compte ne peut pas l'ouvrir. Demandez à un responsable.</p>
+            <button className="primary big" onClick={onClose}>Compris</button>
+          </div>
+        ) : (
+          <div className="stack">
+            <p className="muted" style={{ margin: 0 }}>Comptez les espèces présentes dans le tiroir (fond de caisse).</p>
+            {error && <div className="alert error">{error}</div>}
+            <div className="pay-display">{money(toMinor(amount), ctx.currency)}</div>
+            <div className="numpad three">
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0"].map((k) => (
+                <button key={k} onClick={() => press(k)}>{k}</button>
+              ))}
+              <button onClick={() => press("del")} aria-label="Effacer">⌫</button>
             </div>
-            <ReceiptActions ctx={ctx} saleId={done.sale.id} text={done.receipt} autoPrint />
-            <div className="row" style={{ marginTop: 12 }}>
-              <button className="primary big grow" autoFocus onClick={() => { setDone(null); searchRef.current?.focus(); }}>{t("newSale")}</button>
+            <div className="row">
+              <button onClick={onClose}>Plus tard</button>
+              <button className="primary big grow" disabled={busy} onClick={() => void open()}>Ouvrir la caisse</button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface PayLine {
+  id: number;
+  method: PayMethod;
+  amountMinor: number;
+}
+
+function PaymentScreen({ ctx, totalMinor, cart, onBack, onDone }: { ctx: AppContextValue; totalMinor: number; cart: CartLine[]; onBack: () => void; onDone: (s: SaleView) => Promise<void> }) {
+  const { t } = useT();
+  const [lines, setLines] = useState<PayLine[]>([]);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [buffer, setBuffer] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const keyRef = useRef(newIdempotencyKey());
+  const nextId = useRef(1);
+
+  const methods: { k: PayMethod; label: string; icon: string }[] = [
+    { k: "cash", label: t("cashMethod"), icon: "💵" },
+    { k: "card_terminal", label: t("cardMethod"), icon: "💳" },
+    { k: "mobile", label: t("mobileMethod"), icon: "📱" },
+    { k: "other", label: t("otherMethod"), icon: "🧾" }
+  ];
+  const labelOf = (m: PayMethod) => methods.find((x) => x.k === m)?.label ?? m;
+
+  const paid = lines.reduce((a, l) => a + l.amountMinor, 0);
+  const cashPaid = lines.filter((l) => l.method === "cash").reduce((a, l) => a + l.amountMinor, 0);
+  const remaining = Math.max(0, totalMinor - paid);
+  const change = Math.max(0, paid - totalMinor);
+  const overNonCash = change > cashPaid;
+  const ready = paid >= totalMinor && !overNonCash && !busy;
+
+  /** Toucher un moyen de paiement ajoute une ligne pour le reste à payer (souvent : compte juste). */
+  const addMethod = (m: PayMethod) => {
+    const id = nextId.current++;
+    setLines((ls) => [...ls, { id, method: m, amountMinor: remaining }]);
+    setSelected(id);
+    setBuffer(null);
+  };
+
+  const setAmount = (id: number, minor: number) => setLines((ls) => ls.map((l) => (l.id === id ? { ...l, amountMinor: minor } : l)));
+
+  const press = (key: string) => {
+    let id = selected !== null && lines.some((l) => l.id === selected) ? selected : null;
+    if (id === null) {
+      // Montant tapé sans moyen choisi : espèces (cas le plus courant).
+      if (key === "del") return;
+      const newId = nextId.current++;
+      id = newId;
+      setLines((ls) => [...ls, { id: newId, method: "cash", amountMinor: 0 }]);
+      setSelected(newId);
+    }
+    const lineId = id;
+    if (key === "del") {
+      if (buffer === "") {
+        setLines((ls) => ls.filter((l) => l.id !== lineId));
+        setSelected(null);
+        setBuffer(null);
+        return;
+      }
+      const next = buffer === null ? "" : buffer.slice(0, -1);
+      setBuffer(next);
+      setAmount(lineId, toMinor(next));
+      return;
+    }
+    if (key.startsWith("+")) {
+      // Billets : le premier billet remplace le montant proposé, les suivants s'additionnent (50 + 20 …).
+      const base = buffer === null ? 0 : toMinor(buffer);
+      const next = base + Number(key.slice(1)) * 100;
+      setBuffer(minorToBuffer(next));
+      setAmount(lineId, next);
+      return;
+    }
+    const next = pushKey(buffer ?? "", key, 2);
+    setBuffer(next);
+    setAmount(lineId, toMinor(next));
+  };
+
+  const removeLine = (id: number) => {
+    setLines((ls) => ls.filter((l) => l.id !== id));
+    if (selected === id) {
+      setSelected(null);
+      setBuffer(null);
+    }
+  };
+
+  const submit = async () => {
+    if (!ready) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const payments = lines.filter((l) => l.amountMinor > 0).map((l) => ({ method: l.method, amountMinor: l.amountMinor }));
+      const r = await post<{ sale: SaleView; replayed: boolean }>("/sales", {
+        idempotencyKey: keyRef.current,
+        lines: cart.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, ...(l.discountBp ? { discount: { kind: "percent", value: l.discountBp, reason: l.discountReason } } : {}) })),
+        payments
+      });
+      await onDone(r.sale);
+    } catch (e) {
+      // La clé d'idempotence est conservée : un réessai ne crée pas de double vente.
+      setError(`${describeError(e)} — réessayer ne créera pas de double vente.`);
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (/^\d$/.test(e.key)) press(e.key);
+      else if (e.key === "," || e.key === ".") press(",");
+      else if (e.key === "Backspace") press("del");
+      else if (e.key === "Enter") {
+        e.preventDefault();
+        void submit();
+      } else if (e.key === "Escape" && !busy) onBack();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, selected, buffer, ready, busy]);
+
+  return (
+    <div className="paysc">
+      <header className="paysc-head">
+        <button className="big" disabled={busy} onClick={onBack}>← Retour</button>
+        <h1 className="grow">Paiement</h1>
+        <button className="primary big paysc-validate" disabled={!ready} onClick={() => void submit()}>
+          {busy ? "Enregistrement…" : "Valider"}
+          <span className="kbd">Entrée</span>
+        </button>
+      </header>
+      <div className="paysc-body">
+        <aside className="paysc-methods">
+          <div className="section-title">Moyens de paiement</div>
+          {methods.map((m) => (
+            <button key={m.k} className="paymethod" onClick={() => addMethod(m.k)}>
+              <span className="paymethod-icon" aria-hidden>{m.icon}</span>
+              {m.label}
+            </button>
+          ))}
+          <p className="muted small">Carte : saisir le montant accepté par le terminal bancaire. Aucun numéro de carte n'est traité.</p>
+        </aside>
+
+        <section className="paysc-center">
+          {error && <div className="alert error">{error}</div>}
+          <div className="paysc-summary">
+            {paid === 0 ? (
+              <>
+                <div className="paysc-label">À payer</div>
+                <div className="paysc-big">{money(totalMinor, ctx.currency)}</div>
+                <div className="muted">Touchez un moyen de paiement, ou tapez directement le montant reçu en espèces.</div>
+              </>
+            ) : change > 0 ? (
+              <>
+                <div className="paysc-label">Rendu à donner</div>
+                <div className="paysc-big ok">{money(change, ctx.currency)}</div>
+                <div className="muted">Total {money(totalMinor, ctx.currency)} · reçu {money(paid, ctx.currency)}</div>
+              </>
+            ) : remaining > 0 ? (
+              <>
+                <div className="paysc-label">Reste à payer</div>
+                <div className="paysc-big warn">{money(remaining, ctx.currency)}</div>
+                <div className="muted">Total {money(totalMinor, ctx.currency)} · reçu {money(paid, ctx.currency)}</div>
+              </>
+            ) : (
+              <>
+                <div className="paysc-label">Compte juste</div>
+                <div className="paysc-big ok">{money(totalMinor, ctx.currency)}</div>
+                <div className="muted">Appuyez sur Valider.</div>
+              </>
+            )}
+          </div>
+          {overNonCash && <div className="alert warn">Le montant dépasse le total : seul un paiement en espèces peut donner lieu à un rendu.</div>}
+          <div className="paylines">
+            {lines.map((l) => (
+              <div key={l.id} className={`payline${selected === l.id ? " selected" : ""}`} onClick={() => { setSelected(l.id); setBuffer(null); }}>
+                <span className="grow">{labelOf(l.method)}</span>
+                <strong className={selected === l.id && buffer !== null ? "editing" : ""}>{money(l.amountMinor, ctx.currency)}</strong>
+                <button className="ghost icon" aria-label="Retirer ce paiement" onClick={(e) => { e.stopPropagation(); removeLine(l.id); }}>✕</button>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <aside className="paysc-pad">
+          <div className="numpad">
+            {["1", "2", "3", "+20", "4", "5", "6", "+50", "7", "8", "9", "+100", ",", "0", "del", "+200"].map((k) => (
+              <button key={k} className={k.startsWith("+") ? "mode" : ""} onClick={() => press(k)} aria-label={k === "del" ? "Effacer" : undefined}>
+                {k === "del" ? "⌫" : k}
+              </button>
+            ))}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function ReceiptScreen({ ctx, sale, receipt, onNext }: { ctx: AppContextValue; sale: SaleView; receipt: string; onNext: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        onNext();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onNext]);
+
+  return (
+    <div className="rcsc">
+      <section className="rcsc-main">
+        <div className="rcsc-check" aria-hidden>✓</div>
+        <h1>Paiement réussi</h1>
+        <div className="muted">Ticket {sale.number} · {money(sale.totals.totalMinor, ctx.currency)}</div>
+        {sale.changeMinor > 0 && (
+          <div className="rcsc-change">
+            <span>Rendu</span>
+            <strong>{money(sale.changeMinor, ctx.currency)}</strong>
+          </div>
+        )}
+        <button className="primary rcsc-next" onClick={onNext}>
+          Nouvelle commande
+          <span className="kbd">Entrée</span>
+        </button>
+      </section>
+      <section className="rcsc-ticket">
+        <ReceiptActions ctx={ctx} saleId={sale.id} text={receipt} autoPrint />
+      </section>
     </div>
   );
 }
@@ -390,108 +866,6 @@ export function ReceiptActions({ ctx, saleId, text, autoPrint = false, onPrinted
         <button disabled={busy} onClick={() => void run(false)}>{status && !status.ok ? t("retryPrint") : t("print")}</button>
         {ctx.can("sale.reprint") && <button disabled={busy} onClick={() => void run(true)}>{t("reprint")}</button>}
         {busy && <span className="muted">Impression…</span>}
-      </div>
-    </div>
-  );
-}
-
-function PaymentModal({ ctx, totalMinor, cart, onCancel, onDone }: { ctx: AppContextValue; totalMinor: number; cart: CartLine[]; onCancel: () => void; onDone: (s: SaleView) => Promise<void> }) {
-  const { t } = useT();
-  const [method, setMethod] = useState<PayMethod>("cash");
-  const [tendered, setTendered] = useState<string>("");
-  const [split, setSplit] = useState<{ method: PayMethod; amountMinor: number }[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const keyRef = useRef(newIdempotencyKey());
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => inputRef.current?.focus(), []);
-
-  const splitTotal = split.reduce((a, p) => a + p.amountMinor, 0);
-  const remaining = totalMinor - splitTotal;
-  const tenderedMinor = parseMoney(tendered) ?? (method !== "cash" ? remaining : 0);
-  const change = method === "cash" ? Math.max(0, tenderedMinor - remaining) : 0;
-  const enough = tenderedMinor >= remaining;
-
-  const quick = [remaining, ...[2000, 5000, 10000, 20000].filter((v) => v > remaining)].slice(0, 4);
-
-  const addSplit = () => {
-    if (tenderedMinor <= 0 || tenderedMinor >= remaining) return;
-    setSplit([...split, { method, amountMinor: tenderedMinor }]);
-    setTendered("");
-  };
-
-  const submit = async () => {
-    if (!enough || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const payments = [...split, { method, amountMinor: tenderedMinor }];
-      const r = await post<{ sale: SaleView; replayed: boolean }>("/sales", {
-        idempotencyKey: keyRef.current,
-        lines: cart.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, ...(l.discountBp ? { discount: { kind: "percent", value: l.discountBp, reason: l.discountReason } } : {}) })),
-        payments
-      });
-      await onDone(r.sale);
-    } catch (e) {
-      // La clé d'idempotence est conservée : un réessai ne crée pas de double vente.
-      setError(describeError(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const methods: { k: PayMethod; label: string }[] = [
-    { k: "cash", label: t("cashMethod") },
-    { k: "card_terminal", label: t("cardMethod") },
-    { k: "mobile", label: t("mobileMethod") },
-    { k: "other", label: t("otherMethod") }
-  ];
-
-  return (
-    <div className="modal-backdrop">
-      <div className="modal">
-        <h2>{t("payment")}</h2>
-        {error && <div className="alert error">{error} — réessayer ne créera pas de double vente.</div>}
-        <div className="bigamount">{money(remaining, ctx.currency)}</div>
-        {split.length > 0 && (
-          <div className="muted">
-            {split.map((s, i) => (
-              <div key={i}>{methods.find((m) => m.k === s.method)?.label} : {money(s.amountMinor, ctx.currency)}</div>
-            ))}
-          </div>
-        )}
-        <div className="quick">
-          {methods.map((m) => (
-            <button key={m.k} className={method === m.k ? "primary" : ""} onClick={() => setMethod(m.k)}>{m.label}</button>
-          ))}
-        </div>
-        <div className="field">
-          <label>{method === "cash" ? t("received") : "Montant"}</label>
-          <input
-            ref={inputRef}
-            inputMode="decimal"
-            value={tendered}
-            placeholder={(remaining / 100).toFixed(2)}
-            onChange={(e) => setTendered(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void submit();
-            }}
-          />
-        </div>
-        {method === "cash" && (
-          <div className="quick">
-            {quick.map((v) => (
-              <button key={v} onClick={() => setTendered((v / 100).toFixed(2))}>{money(v, ctx.currency)}</button>
-            ))}
-          </div>
-        )}
-        {method === "cash" && <div className="line row"><span className="grow">{t("change")}</span><strong>{money(change, ctx.currency)}</strong></div>}
-        <div className="row" style={{ marginTop: 12 }}>
-          <button onClick={onCancel}>{t("cancel")} (Échap)</button>
-          <button onClick={addSplit} disabled={tenderedMinor <= 0 || tenderedMinor >= remaining}>Paiement partagé +</button>
-          <button className="primary big grow" disabled={!enough || busy} onClick={() => void submit()}>{t("validate")}</button>
-        </div>
-        <p className="muted">Terminal bancaire autonome : saisir ou confirmer le montant accepté par le TPE. Aucun numéro de carte n'est traité.</p>
       </div>
     </div>
   );
