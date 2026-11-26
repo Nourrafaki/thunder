@@ -37,6 +37,21 @@ type PayMethod = "cash" | "card_terminal" | "mobile" | "other";
 type Phase = "order" | "payment" | "receipt";
 type PadMode = "qty" | "discount";
 
+/**
+ * Poste tactile : on n'ouvre pas le clavier de Windows (il masque la caisse). La recherche utilise le clavier
+ * intégré (TouchKeyboard) et la douchette est captée sans que le champ ait le focus.
+ */
+const TOUCH = (() => {
+  // Forçage possible (écran mal détecté) : localStorage « thunder.touch » = "1" ou "0".
+  try {
+    const forced = localStorage.getItem("thunder.touch");
+    if (forced === "1" || forced === "0") return forced === "1";
+  } catch {
+    /* stockage indisponible : détection automatique */
+  }
+  return typeof window !== "undefined" && (navigator.maxTouchPoints > 0 || window.matchMedia?.("(pointer: coarse)").matches === true);
+})();
+
 /** Tuiles affichées d'un coup (grands catalogues : « Afficher plus », ou la recherche). */
 const PAGE = 120;
 
@@ -91,6 +106,11 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
   const [openPrompt, setOpenPrompt] = useState(true);
   const [done, setDone] = useState<{ sale: SaleView; receipt: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const [keyboard, setKeyboard] = useState(false);
+  /** Au clavier physique, le curseur revient dans la recherche ; en tactile, jamais (pas de clavier Windows). */
+  const focusSearch = () => {
+    if (!TOUCH) searchRef.current?.focus();
+  };
 
   // Vente en cours (ticket, paiement ou reçu affiché) : un nouveau thème attend la fin de la vente.
   useEffect(() => {
@@ -165,7 +185,8 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
       setQuery("");
       setResults(null);
     }
-    searchRef.current?.focus();
+    setKeyboard(false);
+    focusSearch();
   };
 
   // Recherche (nom, référence, code) pendant la frappe ; Entrée = code-barres exact (douchette).
@@ -286,16 +307,33 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
         void holdCart();
       } else if (e.key === "F2") {
         e.preventDefault();
-        searchRef.current?.focus();
+        focusSearch();
       } else if (e.key === "Escape") {
         setShowHeld(false);
+        setKeyboard(false);
         setQuery("");
+      } else {
+        // Douchette ou clavier physique alors qu'aucun champ n'a le focus (cas normal en tactile).
+        const el = document.activeElement;
+        const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
+        if (typing || e.ctrlKey || e.altKey || e.metaKey || document.querySelector(".modal-backdrop")) return;
+        if (e.key === "Enter") {
+          if (query.trim()) {
+            e.preventDefault();
+            void onSearchEnter();
+          }
+        } else if (e.key === "Backspace") {
+          setQuery((q) => q.slice(0, -1));
+        } else if (e.key.length === 1) {
+          e.preventDefault();
+          setQuery((q) => q + e.key);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart, phase, ctx.session, computed]);
+  }, [cart, phase, ctx.session, computed, query, results]);
 
   const onSaleDone = async (sale: SaleView) => {
     const receipt = await getText(`/sales/${sale.id}/receipt`).catch(() => "");
@@ -311,7 +349,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
   const newOrder = useCallback(() => {
     setDone(null);
     setPhase("order");
-    setTimeout(() => searchRef.current?.focus(), 0);
+    setTimeout(focusSearch, 0);
   }, []);
 
   if (phase === "payment" && computed) {
@@ -333,8 +371,10 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
           <input
             ref={searchRef}
             className="search"
-            autoFocus
-            placeholder={t("search")}
+            autoFocus={!TOUCH}
+            inputMode={TOUCH ? "none" : undefined}
+            onFocus={() => TOUCH && setKeyboard(true)}
+            placeholder={TOUCH ? "Rechercher un article (ou scanner)" : t("search")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -345,8 +385,13 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             }}
           />
           {query && (
-            <button className="ghost" onClick={() => { setQuery(""); searchRef.current?.focus(); }}>
+            <button className="ghost" onClick={() => { setQuery(""); focusSearch(); }}>
               Effacer
+            </button>
+          )}
+          {TOUCH && !keyboard && (
+            <button className="kb-toggle" onClick={() => setKeyboard(true)} aria-label="Afficher le clavier">
+              ⌨
             </button>
           )}
         </div>
@@ -397,6 +442,18 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             </button>
           )}
         </div>
+        {keyboard && (
+          <TouchKeyboard
+            onKey={(k) => setQuery((q) => q + k)}
+            onBackspace={() => setQuery((q) => q.slice(0, -1))}
+            onClear={() => setQuery("")}
+            onEnter={() => void onSearchEnter()}
+            onClose={() => {
+              setKeyboard(false);
+              searchRef.current?.blur();
+            }}
+          />
+        )}
       </section>
 
       {/* ——— Ticket + pavé ——— */}
@@ -500,6 +557,31 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Clavier intégré (AZERTY) pour la recherche sur écran tactile. */
+function TouchKeyboard({ onKey, onBackspace, onClear, onEnter, onClose }: { onKey: (k: string) => void; onBackspace: () => void; onClear: () => void; onEnter: () => void; onClose: () => void }) {
+  const rows = ["1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN'-."];
+  // Un toucher sur le clavier ne doit pas retirer le focus du champ de recherche.
+  const keep = (e: React.PointerEvent) => e.preventDefault();
+  return (
+    <div className="tkb" onPointerDown={keep}>
+      {rows.map((r) => (
+        <div key={r} className="tkb-row">
+          {[...r].map((k) => (
+            <button key={k} onClick={() => onKey(k.toLowerCase())}>{k}</button>
+          ))}
+          {r.startsWith("W") && <button className="wide" onClick={onBackspace} aria-label="Effacer un caractère">⌫</button>}
+        </div>
+      ))}
+      <div className="tkb-row">
+        <button className="wide" onClick={onClear}>Effacer</button>
+        <button className="space" onClick={() => onKey(" ")}>Espace</button>
+        <button className="wide primary" onClick={onEnter}>OK</button>
+        <button className="wide" onClick={onClose}>Fermer</button>
+      </div>
     </div>
   );
 }

@@ -143,3 +143,14 @@ tactiles (type Odoo POS), en trois écrans :
 
 Inchangé : le moteur recalcule et vérifie tout (plafonds de remise, rendu uniquement sur espèces, idempotence).
 Grands catalogues : 120 tuiles affichées puis « Afficher plus » ; la recherche reste le moyen rapide.
+
+### D16 bis — Postes tactiles
+
+Les caisses sont des écrans tactiles. Sur un poste tactile (détecté automatiquement ; forçage possible par
+`localStorage["thunder.touch"] = "1" | "0"`) :
+
+- le champ de recherche n'ouvre jamais le clavier de Windows (il masquerait la caisse) : toucher le champ ouvre un
+  **clavier AZERTY intégré** sous les articles ;
+- la **douchette** est captée même quand aucun champ n'a le focus (frappes + Entrée = scan) ;
+- pas de zoom par pincement (Electron), pas de sélection de texte sur appui long, catégories sur plusieurs lignes
+  (pas de défilement horizontal), retour visuel à l'appui au lieu des effets de survol.

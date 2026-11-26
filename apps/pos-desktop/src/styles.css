@@ -354,3 +354,32 @@ button.linklike:hover:not(:disabled) { background: transparent; }
 .ptiles-more { grid-column: 1 / -1; min-height: 52px; }
 @media (max-height: 760px) { .opos .numpad button { min-height: 40px; } .opad-actions > button { min-height: 50px; } .ototal-grand { font-size: 1.35em; } .opad { padding: 8px; gap: 6px; } .paysc-pad .numpad button { min-height: 56px; } .paysc-big { font-size: 2.6em; } }
 @media (max-height: 620px) { .opos .numpad button { min-height: 34px; font-size: 1.05em; } .opad-actions > button { min-height: 44px; } .opos-order-head { min-height: 42px; } .ototal { padding: 6px 16px; } .olines { min-height: 60px; } }
+
+/* ---- Écran tactile ------------------------------------------------------- */
+html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* Pas de sélection de texte ni de loupe sur un appui long, sauf dans les champs et le ticket. */
+.shell, .login { -webkit-user-select: none; user-select: none; }
+input, textarea, .receipt { -webkit-user-select: text; user-select: text; }
+.opos-cats { flex-wrap: wrap; overflow: visible; }
+.opos-cats button { min-height: var(--control-h); }
+.kb-toggle { flex: none; width: calc(var(--control-h) + 6px); font-size: 1.4em; padding: 0; }
+.tkb { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface-2); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow-md); }
+.tkb-row { display: flex; gap: 6px; }
+.tkb-row button { flex: 1 1 0; min-width: 0; min-height: 50px; padding: 0; font-size: 1.15em; font-weight: 600; }
+.tkb-row button.wide { flex: 1.6 1 0; font-size: 0.98em; }
+.tkb-row button.space { flex: 4 1 0; }
+@media (max-height: 760px) { .tkb-row button { min-height: 40px; } }
+/* Sur écran tactile, l'effet de survol « collerait » après un toucher : on montre l'appui à la place. */
+@media (hover: none) {
+  button:hover:not(:disabled) { background: var(--surface); }
+  button.ghost:hover:not(:disabled), button.linklike:hover:not(:disabled) { background: transparent; }
+  button.primary:hover:not(:disabled) { background: var(--primary); }
+  .oline:hover:not(:disabled) { background: transparent; }
+  .oline.selected:hover:not(:disabled) { background: var(--primary-soft); }
+  .opos-cats button.active:hover:not(:disabled), .numpad button.mode.active:hover:not(:disabled) { background: var(--primary); }
+  .numpad button.mode:hover:not(:disabled) { background: var(--surface-2); }
+  .topbar nav button:hover:not(:disabled) { background: transparent; }
+  .topbar nav button.active:hover:not(:disabled) { background: var(--primary-soft); }
+  button:active:not(:disabled) { filter: brightness(0.9); }
+}
+@media (max-height: 620px) { .tkb { gap: 4px; padding: 6px; } .tkb-row { gap: 4px; } .tkb-row button { min-height: 32px; font-size: 1em; } }

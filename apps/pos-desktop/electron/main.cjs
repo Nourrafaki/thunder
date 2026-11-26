@@ -169,6 +169,8 @@ function createWindow() {
     }
   });
   mainWindow.setMenu(null);
+  // Écran tactile : pas de zoom par pincement ni par double toucher.
+  mainWindow.webContents.on("did-finish-load", () => void mainWindow?.webContents.setVisualZoomLevelLimits(1, 1).catch(() => undefined));
   mainWindow.once("ready-to-show", () => {
     mainWindow.maximize();
     mainWindow.show();
