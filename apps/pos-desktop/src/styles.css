@@ -613,3 +613,24 @@ h1, .paysc-big, .ototal-grand, .rcsc-change strong, .pay-display, .rcsc-main h1,
 .oline.selected { box-shadow: inset 3px 0 0 var(--accent); }
 [dir="rtl"] .oline.selected { box-shadow: inset -3px 0 0 var(--accent); }
 .oline.selected .oline-qty { background: var(--accent); color: var(--surface); }
+
+/* ---- Barre de navigation de caisse (horizontale, toujours visible) ------- */
+.topbar { gap: 14px; padding: 6px 12px; min-height: 72px; }
+.posnav { display: flex; align-items: stretch; gap: 4px; padding: 4px; border-radius: calc(var(--radius) + 6px); background: color-mix(in srgb, var(--surface) 92%, var(--text)); }
+.topbar .posnav button {
+  flex-direction: column; gap: 3px; min-width: 84px; min-height: 58px; padding: 6px 10px;
+  border: 0; border-radius: calc(var(--radius) + 2px); background: transparent; color: var(--muted);
+  font-size: 0.84em; font-weight: 500; line-height: 1.1; white-space: nowrap;
+}
+.topbar .posnav button.active { background: var(--text); color: var(--surface); font-weight: 600; }
+.topbar .posnav button:active:not(:disabled) { transform: scale(.96); }
+@media (hover: hover) and (pointer: fine) {
+  .topbar .posnav button:hover:not(:disabled):not(.active) { background: var(--surface); color: var(--text); }
+  .topbar .posnav button.active:hover:not(:disabled) { background: var(--text); }
+}
+@media (hover: none) {
+  .topbar .posnav button:hover:not(:disabled) { background: transparent; }
+  .topbar .posnav button.active:hover:not(:disabled) { background: var(--text); }
+}
+@media (max-width: 1280px) { .brand .name { display: none; } .topbar .posnav button { min-width: 72px; padding: 6px 6px; } }
+@media (max-width: 1100px) { .indicators .pill:not(.danger) { font-size: 0; gap: 0; padding: 0 12px; } .indicators .pill:not(.danger) svg, .indicators .pill .pill-dot { font-size: 1rem; } }

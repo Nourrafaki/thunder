@@ -57,7 +57,6 @@ export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [appMenuOpen, setAppMenuOpen] = useState(false);
   // Animation d'ouverture : une fois par lancement de l'application (pas à chaque connexion de caissier).
   const [splash, setSplash] = useState(() => {
     try {
@@ -74,7 +73,6 @@ export function App() {
       /* stockage indisponible : l'animation rejouera au prochain chargement */
     }
   }, []);
-  const appMenuRef = useRef<HTMLDivElement>(null);
 
   const t = useCallback((k: Key) => dictionaries[lang][k] ?? dictionaries.fr[k], [lang]);
   const setLang = (l: Lang) => void setPrefs({ lang: l });
@@ -103,15 +101,6 @@ export function App() {
   useEffect(() => {
     if (actor) void loadUserPrefs();
   }, [actor, loadUserPrefs]);
-
-  useEffect(() => {
-    if (!appMenuOpen) return;
-    const close = (e: MouseEvent) => {
-      if (appMenuRef.current && !appMenuRef.current.contains(e.target as Node)) setAppMenuOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, [appMenuOpen]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -200,7 +189,6 @@ export function App() {
       { key: "settings", label: "settings", icon: "settings", hint: "Utilisateurs, apparence, imprimante" }
     ];
     const visibleNav = nav.filter((n) => !n.perm || ctx.can(n.perm));
-    const currentNav = nav.find((n) => n.key === screen) ?? nav[0]!;
     const initials = ctx.actor.displayName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
     const roles = ctx.actor.roleCodes.map((r) => ROLE_LABELS[r] ?? r).join(", ");
     body = (
@@ -210,39 +198,21 @@ export function App() {
             {theme.brand.logoDataUrl ? <img src={theme.brand.logoDataUrl} alt={brandName} /> : <span className="mark">{brandName.slice(0, 1).toUpperCase()}</span>}
             <span className="name">{brandName}</span>
           </div>
-          <div ref={appMenuRef} style={{ position: "relative" }}>
-            <button className={`menu-btn${appMenuOpen ? " open" : ""}`} onClick={() => setAppMenuOpen((o) => !o)} aria-expanded={appMenuOpen}>
-              <Icon name="menu" size={20} />
-              <span>{t(currentNav.label)}</span>
-            </button>
-            {appMenuOpen && (
-              <div className="appmenu">
-                <div className="appmenu-grid">
-                  {visibleNav.map((n) => (
-                    <button key={n.key} className={screen === n.key ? "active" : ""} onClick={() => { setScreen(n.key); setAppMenuOpen(false); }}>
-                      <span className="appmenu-icon"><Icon name={n.icon} size={26} /></span>
-                      <span className="appmenu-label">{t(n.label)}</span>
-                      <span className="appmenu-hint">{n.hint}</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="appmenu-foot">
-                  <span>{installation.branchName} · {installation.terminalName}</span>
-                  <span className="grow" />
-                  <span title="Ventes enregistrées sur ce poste, en attente d'envoi vers le serveur central">
-                    <Icon name="cloud" size={14} /> {pendingSync} à synchroniser
-                  </span>
-                  <span><Icon name="shield" size={14} /> Fonctionne hors ligne</span>
-                </div>
-              </div>
-            )}
-          </div>
-          {screen !== "sell" && ctx.can("sale.create") && (
-            <button className="back-to-sale" onClick={() => setScreen("sell")}>
-              <Icon name="cart" />
-              Retour à la vente
-            </button>
-          )}
+          {/* Navigation de caisse : tous les écrans visibles d'un coup d'œil, grands onglets tactiles. */}
+          <nav className="posnav" aria-label="Écrans">
+            {visibleNav.map((n) => (
+              <button
+                key={n.key}
+                className={screen === n.key ? "active" : ""}
+                aria-current={screen === n.key ? "page" : undefined}
+                onClick={() => setScreen(n.key)}
+                title={n.hint}
+              >
+                <Icon name={n.icon} size={22} strokeWidth={screen === n.key ? 2 : 1.75} />
+                <span>{t(n.label)}</span>
+              </button>
+            ))}
+          </nav>
           <span className="grow" />
           <div className="indicators">
             {pendingTheme && <span className="pill brand">Nouveau thème après la vente</span>}
@@ -323,6 +293,9 @@ export function App() {
                     <button className={lang === "ar" ? "active" : ""} onClick={() => setLang("ar")}>العربية</button>
                   </div>
                 </div>
+                <p className="muted small" style={{ margin: 0 }}>
+                  {installation.branchName} · {installation.terminalName} · fonctionne hors ligne · {pendingSync} vente(s) à synchroniser
+                </p>
                 <p className="muted small" style={{ margin: 0 }}>Ces choix ne concernent que vous. Les couleurs et le logo restent ceux de l'entreprise.</p>
                 <button onClick={() => { setMenuOpen(false); setPinOpen(true); }}>
                   <Icon name="user" />
