@@ -131,14 +131,15 @@ function stopService() {
 }
 
 function splashHtml(title, detail) {
+  // Même fond et même symbole que l'animation d'ouverture de l'interface : le passage de l'un à l'autre est invisible.
   const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
   return (
     "data:text/html;charset=utf-8," +
     encodeURIComponent(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Thunder</title></head>
-<body style="margin:0;height:100vh;display:grid;place-items:center;background:#f3f5f8;font-family:Segoe UI,sans-serif;color:#0f172a">
+<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0B0E12;font-family:Segoe UI,sans-serif;color:#fff">
 <div style="text-align:center;max-width:520px;padding:24px">
-<div style="width:72px;height:72px;margin:0 auto 18px;border-radius:18px;background:linear-gradient(#2563eb,#1e40af);display:grid;place-items:center;color:#fff;font-size:40px">⚡</div>
-<h1 style="font-size:22px;margin:0 0 8px">${esc(title)}</h1><p style="color:#556070;margin:0">${esc(detail)}</p></div></body></html>`)
+<svg width="120" height="120" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 4 H50 A6 6 0 0 1 56 10 V60 L50 56 L44 60 L38 56 L32 60 L26 56 L20 60 L14 56 L8 60 V10 A6 6 0 0 1 14 4 Z" fill="#FFC400"/><path d="M35 11 L19 34 H30 L27 51 L44 27 H33 Z" fill="#0E1116"/></svg>
+<h1 style="font-size:20px;font-weight:600;margin:28px 0 8px">${esc(title)}</h1><p style="color:#A9AEB6;margin:0">${esc(detail)}</p></div></body></html>`)
   );
 }
 
@@ -157,7 +158,7 @@ function createWindow() {
     icon: path.join(__dirname, "..", "build-resources", "icon.png"),
     autoHideMenuBar: true,
     show: false,
-    backgroundColor: "#f3f5f8",
+    backgroundColor: "#0B0E12",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,

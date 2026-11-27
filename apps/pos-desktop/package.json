@@ -13,8 +13,9 @@
     "electron:start": "electron ."
   },
   "dependencies": {
-    "@fontsource/ibm-plex-sans": "5.3.0",
     "@fontsource/ibm-plex-sans-arabic": "5.3.0",
+    "@fontsource/inter": "5.3.0",
+    "@fontsource/space-grotesk": "5.3.0",
     "@thunder/contracts": "0.1.0",
     "@thunder/domain": "0.1.0",
     "@thunder/engine": "0.1.0",

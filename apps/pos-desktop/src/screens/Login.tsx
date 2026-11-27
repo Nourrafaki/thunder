@@ -3,6 +3,7 @@ import { describeError, get, post, setToken, type PublicActor } from "../api.ts"
 import { useT } from "../i18n.ts";
 import { useTheme } from "../theme.tsx";
 import { Icon } from "../icons.tsx";
+import { ThunderMark } from "../brand.tsx";
 import type { Installation } from "../App.tsx";
 
 export function Login({ installation, onLogin }: { installation: Installation; onLogin: (a: PublicActor) => void }) {
@@ -92,6 +93,10 @@ export function Login({ installation, onLogin }: { installation: Installation; o
             <button className="primary" disabled={busy || !username || pin.length < 4} onClick={() => void submit()}>{t("enter")}</button>
           </div>
         </div>
+      </div>
+      <div className="login-footer">
+        <ThunderMark size={18} tone="light" />
+        Thunder · point de vente
       </div>
     </div>
   );

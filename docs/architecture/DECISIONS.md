@@ -180,3 +180,14 @@ Demande du gérant : un design moderne, interactif, qui ne « fasse pas IA ». C
   moins d'animations.
 - Les règles sont dans le skill `thunder-pos-ui`. Le skill tiers « taste » (installé localement, hors dépôt) a servi
   de référence pour les principes, pas pour ses règles de site vitrine.
+
+## D18 — Marque Thunder (2026-11-27)
+
+Le gérant a créé le logo et l'animation d'ouverture dans un outil de design (« Thunder — Logo & ouverture »). Intégration :
+
+- Symbole ticket dentelé + éclair repris à l'identique (`src/brand.tsx`), sur la connexion, la configuration,
+  l'écran d'attente Electron et l'**icône Windows** (`npm run icons`, carré Orage, ticket Éclair).
+- Polices de la maquette : Inter (interface) et Space Grotesk (logo, titres, montants), embarquées.
+- Couleurs : Orage `#0E1116` pour les actions du thème Thunder ; Éclair `#FFC400` réservé au logo et à l'animation ;
+  accent du thème en or lisible `#946200` (le jaune vif échoue au contraste de texte, que le moteur de thème contrôle).
+- Animation d'ouverture jouée une fois par lancement, passable d'un toucher, coupée si Windows réduit les animations.

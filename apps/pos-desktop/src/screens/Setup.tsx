@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { describeError, post } from "../api.ts";
 import { useT } from "../i18n.ts";
+import { ThunderLogo } from "../brand.tsx";
 
 export function Setup({ onDone }: { onDone: () => Promise<void> }) {
   const { t } = useT();
@@ -35,6 +36,7 @@ export function Setup({ onDone }: { onDone: () => Promise<void> }) {
 
   return (
     <div className="login">
+      <div className="login-brand"><ThunderLogo size={34} tagline /></div>
       <form className="card stack" onSubmit={submit} style={{ gridTemplateColumns: "1fr" }}>
         <div className="row">
           <h1 className="grow" style={{ margin: 0 }}>{t("setupTitle")}</h1>

@@ -314,8 +314,9 @@ const base = (over: Partial<ThemeBody> & Pick<ThemeBody, "name" | "preset" | "co
 
 /** Modèles de départ par métier (§5.1) : couleurs, densité et disposition adaptées. */
 export const THEME_PRESETS: Record<"thunder" | "retail" | "restaurant" | "salon", ThemeBody> = {
-  // Identité Thunder : neutres chauds, actions à l'encre (noir et blanc comme un terminal de paiement), ambre « éclair » discret.
-  thunder: base({ name: "Thunder", preset: "thunder", colors: { primary: "#1c1917", accent: "#b45309", neutral: "warm" } }),
+  // Identité Thunder (maquette de marque) : « Orage » #0E1116 pour les actions, neutres chauds. L'accent est l'or
+  // lisible de l'« Éclair » (#FFC400 reste réservé au logo et à l'animation : trop clair pour du texte sur fond clair).
+  thunder: base({ name: "Thunder", preset: "thunder", colors: { primary: "#0E1116", accent: "#946200", neutral: "warm" } }),
   retail: base({
     name: "Commerce",
     preset: "retail",

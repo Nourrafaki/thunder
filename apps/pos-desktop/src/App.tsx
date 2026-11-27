@@ -14,6 +14,7 @@ import { Stock } from "./screens/Stock.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { ChangePin } from "./screens/ChangePin.tsx";
 import { time } from "./format.ts";
+import { Splash } from "./brand.tsx";
 
 type Screen = "sell" | "cash" | "sales" | "reports" | "catalog" | "stock" | "settings";
 
@@ -57,6 +58,22 @@ export function App() {
   const [pinOpen, setPinOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [appMenuOpen, setAppMenuOpen] = useState(false);
+  // Animation d'ouverture : une fois par lancement de l'application (pas à chaque connexion de caissier).
+  const [splash, setSplash] = useState(() => {
+    try {
+      return window.location.hash === "#splash" || !sessionStorage.getItem("thunder.splashed");
+    } catch {
+      return true;
+    }
+  });
+  const endSplash = useCallback(() => {
+    setSplash(false);
+    try {
+      sessionStorage.setItem("thunder.splashed", "1");
+    } catch {
+      /* stockage indisponible : l'animation rejouera au prochain chargement */
+    }
+  }, []);
   const appMenuRef = useRef<HTMLDivElement>(null);
 
   const t = useCallback((k: Key) => dictionaries[lang][k] ?? dictionaries.fr[k], [lang]);
@@ -333,5 +350,10 @@ export function App() {
     );
   }
 
-  return <I18nContext.Provider value={i18n}>{body}</I18nContext.Provider>;
+  return (
+    <I18nContext.Provider value={i18n}>
+      {body}
+      {splash && <Splash ready={installation !== null || serviceError !== null} onDone={endSplash} />}
+    </I18nContext.Provider>
+  );
 }

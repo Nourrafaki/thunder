@@ -1,4 +1,5 @@
-// Génère l'icône de Thunder (éclair blanc sur carré arrondi bleu) en PNG 512×512
+// Génère l'icône de Thunder (maquette de marque : ticket « Éclair » #FFC400 et éclair « Orage » sur carré arrondi
+// #0E1116) en PNG 512×512
 // et en ICO (PNG intégré 256×256), sans dépendance graphique : rastérisation avec suréchantillonnage.
 import { deflateSync } from "node:zlib";
 import { writeFileSync } from "node:fs";
@@ -31,8 +32,19 @@ function png(size, rgba) {
   ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
 }
-// Éclair (coordonnées sur 100)
-const bolt = [[58, 8], [24, 56], [46, 56], [38, 92], [76, 40], [54, 40], [66, 8]];
+// Symbole (coordonnées de la maquette, boîte 64×64) : ticket au bord dentelé + éclair, ramené sur 100 et centré à 66 %.
+const K = 66 / 64, O = 17;
+const T = (x, y) => [O + x * K, O + y * K];
+function arc(cx, cy, r, a0, a1, n = 10) {
+  const pts = [];
+  for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+  return pts;
+}
+const ticket = [
+  [14, 4], [50, 4], ...arc(50, 10, 6, -Math.PI / 2, 0), [56, 60], [50, 56], [44, 60], [38, 56], [32, 60], [26, 56], [20, 60], [14, 56], [8, 60],
+  [8, 10], ...arc(14, 10, 6, Math.PI, Math.PI * 1.5)
+].map(([x, y]) => T(x, y));
+const bolt = [[35, 11], [19, 34], [30, 34], [27, 51], [44, 27], [33, 27]].map(([x, y]) => T(x, y));
 function inPoly(x, y, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -50,20 +62,16 @@ function inRoundRect(x, y, r) {
 function render(size) {
   const buf = Buffer.alloc(size * size * 4);
   const S = 4; // suréchantillonnage 4×4
+  const STORM = [14, 17, 22], BOLT = [255, 196, 0];
   for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
-    let bg = 0, fg = 0;
+    let bg = 0, tk = 0;
     for (let sy = 0; sy < S; sy++) for (let sx = 0; sx < S; sx++) {
       const x = ((px + (sx + 0.5) / S) / size) * 100, y = ((py + (sy + 0.5) / S) / size) * 100;
-      if (inRoundRect(x, y, 20)) { bg++; if (inPoly(x, y, bolt)) fg++; }
+      if (inRoundRect(x, y, 22)) { bg++; if (inPoly(x, y, ticket) && !inPoly(x, y, bolt)) tk++; }
     }
-    const n = S * S, a = bg / n, f = bg ? fg / bg : 0;
-    // dégradé vertical #2563eb → #1e40af
-    const t = py / size;
-    const r0 = 37 + (30 - 37) * t, g0 = 99 + (64 - 99) * t, b0 = 235 + (175 - 235) * t;
+    const n = S * S, a = bg / n, f = bg ? tk / bg : 0;
     const i = (py * size + px) * 4;
-    buf[i] = Math.round(r0 + (255 - r0) * f);
-    buf[i + 1] = Math.round(g0 + (255 - g0) * f);
-    buf[i + 2] = Math.round(b0 + (255 - b0) * f);
+    for (let c = 0; c < 3; c++) buf[i + c] = Math.round(STORM[c] + (BOLT[c] - STORM[c]) * f);
     buf[i + 3] = Math.round(a * 255);
   }
   return buf;
