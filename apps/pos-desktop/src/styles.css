@@ -1177,3 +1177,17 @@ button.stockx-kpi-btn { flex-direction: column; align-items: flex-start; justify
 .bill-200 { background: linear-gradient(135deg, #1f5f8b, #3a83b5); }
 @media (max-width: 1180px) { .spos { grid-template-columns: minmax(0, 1fr) 400px; } .spos-fn { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-height: 760px) { .spos-key { min-height: 52px; font-size: 0.78em; } .spos-pad { grid-template-rows: repeat(4, minmax(40px, 1fr)); } .spos-padkey { min-height: 40px; } .spos-total strong { font-size: 2.2em; } }
+
+/* Pièces à toucher à l'écran de paiement (dessinées : métal, bimétal, reliefs) */
+.paysc-coins { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); justify-items: center; container-type: inline-size; align-items: center; gap: 4px; margin-bottom: 8px; padding: 4px 2px; }
+.coin { position: relative; width: min(var(--coin), 100%); aspect-ratio: 1; height: auto; min-height: 0; min-width: 0; flex: none; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; transition: transform 120ms var(--ease-enter, ease); box-shadow: 0 2px 4px rgb(0 0 0 / 0.35), inset 0 -2px 3px rgb(0 0 0 / 0.25), inset 0 2px 2px rgb(255 255 255 / 0.55); }
+.coin:active { transform: scale(0.92); }
+.coin-face { position: absolute; inset: 13%; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35), 0 1px 0 rgb(255 255 255 / 0.4); }
+.coin-value { font-family: var(--font-display); font-weight: 700; font-size: calc(min(var(--coin), 20cqw) * 0.36); text-shadow: 0 1px 0 rgb(255 255 255 / 0.5); }
+.coin-unit { font-size: calc(min(var(--coin), 20cqw) * 0.17); font-weight: 700; letter-spacing: 0.06em; opacity: 0.8; }
+.coin-silver, .coin-bi-silver .coin-face { background: radial-gradient(circle at 32% 28%, #ffffff, #d4d8de 38%, #9aa1ab 75%, #7b828c); color: #2f343b; }
+.coin-silver .coin-face { background: radial-gradient(circle at 35% 30%, #f4f6f8, #c3c8cf 60%, #a3aab3); }
+.coin-gold, .coin-bi-gold .coin-face { background: radial-gradient(circle at 32% 28%, #fff4c2, #e2b64a 40%, #b8862a 76%, #8c6219); color: #4a3308; }
+.coin-gold .coin-face { background: radial-gradient(circle at 35% 30%, #fbe7a1, #d9a93c 60%, #b88a2e); }
+.coin-bi-gold { background: radial-gradient(circle at 32% 28%, #ffffff, #cfd3d9 40%, #959ca6 78%, #757c86); }
+.coin-bi-silver { background: radial-gradient(circle at 32% 28%, #fff4c2, #ddb04a 40%, #b4842a 78%, #8a6119); }

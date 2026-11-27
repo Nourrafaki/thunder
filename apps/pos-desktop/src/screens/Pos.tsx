@@ -1153,6 +1153,18 @@ function PaymentScreen({ ctx, totalMinor, cart, onBack, onDone }: { ctx: AppCont
               ))}
             </div>
           )}
+          {coinsFor(ctx.currency).length > 0 && (
+            <div className="paysc-coins">
+              {coinsFor(ctx.currency).map((c) => (
+                <button key={c.value} className={`coin coin-${c.metal}`} style={{ "--coin": `${c.size}px` } as React.CSSProperties} onClick={() => press(`+${c.value}`)} aria-label={`Pièce de ${c.label}`}>
+                  <span className="coin-face">
+                    <span className="coin-value">{c.label}</span>
+                    <span className="coin-unit">{c.unit}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="section-title">Moyens de paiement</div>
           {methods.map((m) => (
             <button key={m.k} className="paymethod" onClick={() => addMethod(m.k)}>
@@ -1442,4 +1454,24 @@ function PriceCheck({ currency, promos, onClose, onAdd }: { currency: string; pr
       </div>
     </div>
   );
+}
+
+/** Pièces proposées à l'écran de paiement : dessinées (métal, bimétal), taille proportionnelle à la vraie pièce. */
+type Coin = { value: number; label: string; unit: string; metal: "silver" | "gold" | "bi-gold" | "bi-silver"; size: number };
+function coinsFor(currency: string): Coin[] {
+  if (currency === "MAD")
+    return [
+      { value: 0.5, label: "½", unit: "DH", metal: "gold", size: 42 },
+      { value: 1, label: "1", unit: "DH", metal: "silver", size: 46 },
+      { value: 2, label: "2", unit: "DH", metal: "silver", size: 50 },
+      { value: 5, label: "5", unit: "DH", metal: "bi-silver", size: 52 },
+      { value: 10, label: "10", unit: "DH", metal: "bi-gold", size: 56 }
+    ];
+  if (currency === "EUR")
+    return [
+      { value: 0.5, label: "50", unit: "cent", metal: "gold", size: 46 },
+      { value: 1, label: "1", unit: "euro", metal: "bi-gold", size: 50 },
+      { value: 2, label: "2", unit: "euro", metal: "bi-silver", size: 54 }
+    ];
+  return [];
 }
