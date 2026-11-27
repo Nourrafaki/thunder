@@ -22,6 +22,13 @@ interface UserRow {
   locked_until: string | null;
 }
 
+/** Catégories créées à l'installation selon le type de caisse (nom, couleur). */
+export const STARTER_CATEGORIES: Record<string, [string, string][]> = {
+  retail: [["Épicerie", "#d97706"], ["Boissons", "#2563eb"], ["Frais", "#0891b2"], ["Fruits et légumes", "#65a30d"], ["Hygiène", "#64748b"]],
+  restaurant: [["Entrées", "#65a30d"], ["Plats", "#dc2626"], ["Desserts", "#db2777"], ["Boissons chaudes", "#a16207"], ["Boissons fraîches", "#0891b2"]],
+  salon: [["Coupes", "#2563eb"], ["Couleurs", "#db2777"], ["Soins", "#0d9488"], ["Barbe", "#a16207"], ["Produits", "#64748b"]]
+};
+
 export class AuthService {
   constructor(private readonly deps: EngineDeps) {}
 
@@ -63,6 +70,9 @@ export class AuthService {
         for (const p of preset.permissions) ins.run(roleId, p);
       }
       this.insertUser(tenantId, ownerUserId, cmd.owner.displayName, cmd.owner.username, cmd.owner.pin, ["owner"], true, now);
+      // Catégories de départ adaptées au type de caisse choisi (modifiables ensuite dans le Catalogue).
+      const insCat = db.prepare("INSERT INTO category (id, tenant_id, parent_id, name, color, sort_order) VALUES (?, ?, NULL, ?, ?, ?)");
+      (STARTER_CATEGORIES[cmd.activity] ?? []).forEach(([name, color], i) => insCat.run(newId(), tenantId, name, color, i));
       audit(this.deps, { tenantId, branchId, terminalId, userId: ownerUserId }, "setup.completed", "tenant", tenantId, { activity: cmd.activity });
     })();
     return { tenantId, branchId, terminalId, ownerUserId };

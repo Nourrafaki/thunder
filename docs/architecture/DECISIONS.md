@@ -312,3 +312,12 @@ Deux modes, cumulables, réglés par poste (Paramètres > Balance ; notice `docs
    « Ajouter » seulement sur poids stable ; saisie au pavé en secours.
 Articles au kilo : toucher la tuile ouvre la pesée ; chaque pesée est une ligne distincte. Quantités affichées avec
 virgule (1,25). À valider sur la balance réelle du client (format d étiquette, vitesse, commande).
+
+## D27 — Type de caisse choisi à l installation (2026-11-27)
+
+Première étape de l installation : « Quel type de caisse voulez-vous ? » en trois grandes cartes (Commerce /
+Supermarché, Restaurant / Café, Salon de coiffure / Beauté) indiquant ce qui est prêt et ce qui arrive (plan de salle et
+cuisine ; rendez-vous et fiche client). Le choix prépare Thunder : style (Commerce = style « Commerce » compact,
+Restaurant, Salon), cinq catégories de départ colorées propres au métier, et en salon un nouvel article est une
+prestation par défaut. Tout reste modifiable ensuite. Le changement « commerce → style Commerce » remplace l ancien
+« commerce → style Thunder ».

@@ -1040,3 +1040,22 @@ button.stockx-kpi-btn { flex-direction: column; align-items: flex-start; justify
 .weigh-state { font-size: 0.86em; font-weight: 600; }
 .weigh-state.ok { color: var(--ok); }
 .weigh-state.warn { color: var(--warn); }
+
+/* ---- Installation : type de caisse ---------------------------------------- */
+.setupx .setupx-card { width: min(1040px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 26px; }
+.setupx-steps { display: flex; gap: 18px; font-size: 0.86em; color: var(--muted); font-weight: 500; }
+.setupx-steps .on { color: var(--text); font-weight: 700; }
+.setupx-types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.setupx-type { position: relative; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; min-height: 280px; padding: 18px; text-align: start; border-radius: calc(var(--radius) + 6px); font-weight: 400; }
+.setupx-type.active { border-color: var(--text); box-shadow: 0 0 0 2px var(--text); }
+.setupx-ico { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: var(--bg); margin-bottom: 4px; }
+.setupx-type.active .setupx-ico { background: var(--text); color: var(--surface); }
+.setupx-title { font-family: var(--font-display); font-weight: 700; font-size: 1.2em; }
+.setupx-sub { color: var(--muted); font-size: 0.9em; }
+.setupx-type ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.92em; }
+.setupx-type li { display: flex; gap: 6px; align-items: center; }
+.setupx-type li svg { color: var(--ok); flex: none; }
+.setupx-soon { margin-top: auto; font-size: 0.8em; color: var(--muted); background: var(--bg); border-radius: 8px; padding: 6px 8px; }
+.setupx-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.setupx-chosen { gap: 8px; border-radius: 999px; min-height: 40px; }
+@media (max-width: 900px) { .setupx-types { grid-template-columns: 1fr; } .setupx-type { min-height: 0; } }

@@ -213,7 +213,7 @@ export function Catalog({ ctx }: { ctx: AppContextValue }) {
             {q && <button className="ghost icon" onClick={() => setQ("")} aria-label="Effacer la recherche"><Icon name="close" size={18} /></button>}
           </div>
           {canEdit && (
-            <button className="primary big" onClick={() => setForm(emptyForm(cat))}>
+            <button className="primary big" onClick={() => setForm({ ...emptyForm(cat), ...(ctx.installation.activity === "salon" ? { kind: "service" as const } : {}) })}>
               + Nouvel article
             </button>
           )}

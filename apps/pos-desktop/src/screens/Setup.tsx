@@ -2,13 +2,49 @@ import { useState } from "react";
 import { describeError, post } from "../api.ts";
 import { useT } from "../i18n.ts";
 import { ThunderLogo } from "../brand.tsx";
+import { Icon, type IconName } from "../icons.tsx";
+
+type Activity = "retail" | "restaurant" | "salon";
+
+/** Types de caisse proposés à l'installation : ce qui est prêt, et ce qui arrive. */
+const TYPES: { k: Activity; title: string; sub: string; icon: IconName; ready: string[]; soon?: string; cats: string }[] = [
+  {
+    k: "retail",
+    title: "Commerce / Supermarché",
+    sub: "Épicerie, supérette, boutique",
+    icon: "cart",
+    ready: ["Scanner de codes-barres", "Balance et articles au poids", "Stock, inventaire, réceptions"],
+    cats: "Épicerie · Boissons · Frais · Fruits et légumes · Hygiène"
+  },
+  {
+    k: "restaurant",
+    title: "Restaurant / Café",
+    sub: "Restaurant, café, snack, boulangerie",
+    icon: "receipt",
+    ready: ["Grandes touches, menu en catégories", "Commandes en attente", "Encaissement rapide"],
+    soon: "Plan de salle, tables et envoi en cuisine : prochainement",
+    cats: "Entrées · Plats · Desserts · Boissons chaudes · Boissons fraîches"
+  },
+  {
+    k: "salon",
+    title: "Salon de coiffure / Beauté",
+    sub: "Coiffure, barbier, institut",
+    icon: "star",
+    ready: ["Prestations sans stock", "Vente de produits", "Montants par collaborateur"],
+    soon: "Rendez-vous et fiche client : prochainement",
+    cats: "Coupes · Couleurs · Soins · Barbe · Produits"
+  }
+];
 
 export function Setup({ onDone }: { onDone: () => Promise<void> }) {
   const { t } = useT();
-  const [form, setForm] = useState({ tenantName: "", branchName: "Boutique principale", activity: "retail", ownerName: "", username: "", pin: "", pin2: "" });
+  const [step, setStep] = useState<"type" | "info">("type");
+  const [form, setForm] = useState({ tenantName: "", branchName: "Boutique principale", activity: "retail" as Activity, ownerName: "", username: "", pin: "", pin2: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
+  const [restoreMode, setRestoreMode] = useState(false);
+  const chosen = TYPES.find((x) => x.k === form.activity)!;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,39 +67,66 @@ export function Setup({ onDone }: { onDone: () => Promise<void> }) {
     }
   };
 
-  const [restoreMode, setRestoreMode] = useState(false);
   if (restoreMode) return <SetupRestore onBack={() => setRestoreMode(false)} />;
 
+  if (step === "type") {
+    return (
+      <div className="login setupx">
+        <div className="login-brand"><ThunderLogo size={34} tagline /></div>
+        <div className="setupx-card card">
+          <div className="setupx-steps"><span className="on">1. Type de caisse</span><span>2. Votre commerce</span></div>
+          <h1 style={{ margin: "4px 0 2px" }}>Quel type de caisse voulez-vous ?</h1>
+          <p className="muted" style={{ margin: 0 }}>Thunder se prépare selon votre métier : apparence, catégories de départ et façon de vendre. Vous pourrez tout modifier ensuite.</p>
+          <div className="setupx-types" role="radiogroup" aria-label="Type de caisse">
+            {TYPES.map((x) => (
+              <button key={x.k} role="radio" aria-checked={form.activity === x.k} className={`setupx-type${form.activity === x.k ? " active" : ""}`} onClick={() => setForm({ ...form, activity: x.k })}>
+                <span className="setupx-ico"><Icon name={x.icon} size={30} /></span>
+                <span className="setupx-title">{x.title}</span>
+                <span className="setupx-sub">{x.sub}</span>
+                <ul>
+                  {x.ready.map((r) => <li key={r}><Icon name="check" size={15} strokeWidth={2.4} /> {r}</li>)}
+                </ul>
+                {x.soon && <span className="setupx-soon">{x.soon}</span>}
+                {form.activity === x.k && <span className="style-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>}
+              </button>
+            ))}
+          </div>
+          <div className="setupx-foot">
+            <button className="ghost" onClick={() => setRestoreMode(true)}>Restaurer une sauvegarde existante…</button>
+            <span className="grow" />
+            <button className="primary big" onClick={() => setStep("info")}>Continuer avec « {chosen.title} »</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="login">
+    <div className="login setupx">
       <div className="login-brand"><ThunderLogo size={34} tagline /></div>
-      <form className="card stack" onSubmit={submit} style={{ gridTemplateColumns: "1fr" }}>
+      <form className="card stack setupx-card" onSubmit={submit}>
+        <div className="setupx-steps"><span>1. Type de caisse</span><span className="on">2. Votre commerce</span></div>
         <div className="row">
           <h1 className="grow" style={{ margin: 0 }}>{t("setupTitle")}</h1>
-          <button type="button" className="ghost" onClick={() => setRestoreMode(true)}>Restaurer une sauvegarde existante…</button>
+          <button type="button" className="setupx-chosen" onClick={() => setStep("type")}>
+            <Icon name={chosen.icon} size={18} /> {chosen.title} <span className="muted small">· changer</span>
+          </button>
         </div>
-        <p className="muted">{t("setupIntro")}</p>
+        <p className="muted" style={{ margin: 0 }}>Catégories créées pour démarrer : {chosen.cats}.</p>
         {error && <div className="alert error">{error}</div>}
         <div className="two">
-          <div className="field"><label>{t("tenantName")}</label><input required value={form.tenantName} onChange={set("tenantName")} /></div>
+          <div className="field"><label>{t("tenantName")}</label><input required autoFocus value={form.tenantName} onChange={set("tenantName")} /></div>
           <div className="field"><label>{t("branchName")}</label><input required value={form.branchName} onChange={set("branchName")} /></div>
-          <div className="field">
-            <label>{t("activity")}</label>
-            <select value={form.activity} onChange={set("activity")}>
-              <option value="retail">{t("retail")}</option>
-              <option value="restaurant">{t("restaurant")} (module ultérieur)</option>
-              <option value="salon">{t("salon")} (module ultérieur)</option>
-            </select>
-          </div>
           <div className="field"><label>{t("ownerName")}</label><input required value={form.ownerName} onChange={set("ownerName")} /></div>
           <div className="field"><label>{t("username")}</label><input required autoCapitalize="none" value={form.username} onChange={set("username")} /></div>
           <div className="field"><label>{t("pin")}</label><input required type="password" inputMode="numeric" value={form.pin} onChange={set("pin")} /></div>
           <div className="field"><label>{t("pin")} (confirmation)</label><input required type="password" inputMode="numeric" value={form.pin2} onChange={set("pin2")} /></div>
         </div>
         <div className="row">
+          <button type="button" onClick={() => setStep("type")}>Retour</button>
           <button className="primary big grow" disabled={busy} type="submit">{t("create")}</button>
         </div>
-        <p className="muted">Devise MAD, pays MA, fuseau Africa/Casablanca par défaut (modifiables ensuite). Aucune donnée n'est envoyée hors de ce poste.</p>
+        <p className="muted small" style={{ margin: 0 }}>Devise MAD, pays MA, fuseau Africa/Casablanca par défaut (modifiables ensuite). Aucune donnée n'est envoyée hors de ce poste.</p>
       </form>
     </div>
   );

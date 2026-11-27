@@ -379,6 +379,8 @@ export const THEME_PRESETS: Record<"thunder" | "retail" | "restaurant" | "salon"
 export function presetForActivity(activity: string): ThemeBody {
   if (activity === "restaurant") return THEME_PRESETS.restaurant;
   if (activity === "salon") return THEME_PRESETS.salon;
+  // Commerce / supermarché : style compact, beaucoup d'articles à l'écran.
+  if (activity === "retail") return THEME_PRESETS.retail;
   return THEME_PRESETS.thunder;
 }
 

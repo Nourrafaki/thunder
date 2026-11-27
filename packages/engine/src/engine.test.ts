@@ -53,6 +53,22 @@ beforeEach(() => {
 
 afterEach(() => engine.close());
 
+describe("type de caisse choisi à l'installation", () => {
+  it("chaque type crée ses catégories de départ et son apparence", () => {
+    for (const [activity, expected] of [["retail", "Épicerie"], ["restaurant", "Plats"], ["salon", "Coupes"]] as const) {
+      const e = new Engine({ databasePath: ":memory:" });
+      const ids = e.auth.setup({ tenantName: "T", activity, currency: "MAD", country: "MA", timezone: "Africa/Casablanca", branchName: "B", branchCode: "S1", terminalName: "C", terminalCode: "C1", owner: { displayName: "A", username: "amine", pin: "1234" } });
+      const a = e.auth.loginWithPin("amine", "1234", ids.terminalId);
+      const cats = e.catalog.listCategories(a).map((c) => c.name);
+      expect(cats).toContain(expected);
+      expect(cats).toHaveLength(5);
+      expect(e.auth.installationInfo().activity).toBe(activity);
+      expect(e.themes.editorState(a).defaultBody.preset).toBe(activity);
+      e.close();
+    }
+  });
+});
+
 describe("authentification", () => {
   it("refuse un mauvais PIN et verrouille après 5 essais", () => {
     for (let i = 0; i < 5; i++) expect(() => engine.auth.loginWithPin("sara", "0000", terminalId)).toThrow();
@@ -524,7 +540,7 @@ describe("thème de l'entreprise et préférences (§5.1)", () => {
   it("thème par défaut du métier, lisible sans droit particulier", () => {
     const a = engine.themes.active(owner.tenantId);
     expect(a.version).toBe(0);
-    expect(a.body.preset).toBe("thunder");
+    expect(a.body.preset).toBe("retail" /* commerce → style Commerce (D27) */);
     expect(a.body.brand.displayName).toBe("Épicerie Test");
   });
 
