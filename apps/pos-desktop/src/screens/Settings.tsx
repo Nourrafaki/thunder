@@ -8,6 +8,7 @@ import { ReceiptEditor } from "./ReceiptEditor.tsx";
 import { ThemeEditor } from "./ThemeEditor.tsx";
 import { Users } from "./Users.tsx";
 import { Backups } from "./Backups.tsx";
+import { ScaleSettings } from "./ScaleSettings.tsx";
 
 interface WindowsPrinter {
   name: string;
@@ -210,6 +211,7 @@ export function Settings({ ctx }: { ctx: AppContextValue }) {
     { key: "appearance", label: "Apparence", visible: ctx.can("settings.theme") },
     { key: "receipt", label: "Tickets", visible: ctx.can("settings.receipt") },
     { key: "printer", label: "Imprimante", visible: true },
+    { key: "scale", label: "Balance", visible: true },
     { key: "backups", label: "Sauvegardes", visible: ctx.can("backup.run") }
   ].filter((t) => t.visible);
   const [tab, setTab] = useState(() => {
@@ -244,6 +246,7 @@ export function Settings({ ctx }: { ctx: AppContextValue }) {
       {current === "backups" && <Backups ctx={ctx} />}
       {current === "appearance" && <ThemeEditor ctx={ctx} />}
       {current === "printer" && <PrinterPanel ctx={ctx} />}
+      {current === "scale" && <ScaleSettings ctx={ctx} />}
       {current === "receipt" && <ReceiptEditor ctx={ctx} />}
     </div>
   );

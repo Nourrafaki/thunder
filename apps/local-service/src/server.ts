@@ -37,6 +37,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   DUPLICATE_BARCODE: 409,
   NO_OPEN_CASH_SESSION: 409,
   UNKNOWN_BARCODE: 404,
+  INVALID_BARCODE: 422,
   RETURN_EXCEEDS_SOLD: 422,
   PRODUCT_INACTIVE: 422,
   PRINTER_NOT_CONFIGURED: 409,
@@ -264,6 +265,8 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
   });
   app.get("/settings/printer", async (req) => ({ ...engine.settings.printer(req.actor), dots: dotsFor(engine.settings.printer(req.actor).paperWidthMm) }));
   app.post("/settings/printer", async (req) => engine.settings.updatePrinter(req.actor, req.body));
+  app.get("/settings/scale", async (req) => engine.settings.scale(req.actor));
+  app.post("/settings/scale", async (req) => engine.settings.updateScale(req.actor, req.body));
 
   app.get<{ Params: { id: string } }>("/sales/:id/print-job", async (req) => engine.sales.latestPrintJobFor(req.actor, req.params.id));
   app.get<{ Params: { id: string } }>("/print/jobs/:id/layout", async (req) => {

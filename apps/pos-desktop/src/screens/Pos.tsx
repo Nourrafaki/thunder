@@ -8,6 +8,7 @@ import { printSale, type PrinterSettingsView } from "../print.ts";
 import { useTheme } from "../theme.tsx";
 import { categoryColor as catColorOf, hashColor } from "../categoryColors.ts";
 import { Icon, type IconName } from "../icons.tsx";
+import { connectScale, subscribeScale, type ScaleConfig, type ScaleState } from "../scale.ts";
 
 /*
  * Écran de vente organisé comme les caisses tactiles courantes (type Odoo POS) :
@@ -193,11 +194,26 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
 
   // Retour visuel : la tuile touchée répond, la ligne concernée glisse en place.
   const [flash, setFlash] = useState<{ line: number; product: string; tick: number }>({ line: -1, product: "", tick: 0 });
+  const [weighing, setWeighing] = useState<ProductView | null>(null);
+  const [scaleCfg, setScaleCfg] = useState<(ScaleConfig & { connection: "none" | "serial" }) | null>(null);
+  useEffect(() => {
+    get<ScaleConfig & { connection: "none" | "serial" }>("/settings/scale")
+      .then((c) => {
+        setScaleCfg(c);
+        if (c.connection === "serial") void connectScale(c, false);
+      })
+      .catch(() => undefined);
+  }, []);
+  const byWeight = (p: ProductView) => p.unit === "kg";
+  /** Toucher une tuile (ou choisir un résultat) : un article au kilo ouvre la pesée, les autres s'ajoutent. */
+  const pick = (p: ProductView) => (byWeight(p) ? setWeighing(p) : addProduct(p));
+
   const addProduct = (p: ProductView, qtyMilli = 1000) => {
-    const existing = cart.findIndex((l) => l.productId === p.id && !l.discountBp);
+    const merge = !byWeight(p);
+    const existing = merge ? cart.findIndex((l) => l.productId === p.id && !l.discountBp) : -1;
     setFlash((f) => ({ line: existing >= 0 ? existing : cart.length, product: p.id, tick: f.tick + 1 }));
     setCart((c) => {
-      const idx = c.findIndex((l) => l.productId === p.id && !l.discountBp);
+      const idx = merge ? c.findIndex((l) => l.productId === p.id && !l.discountBp) : -1;
       if (idx >= 0) {
         const next = [...c];
         next[idx] = { ...next[idx]!, qtyMilli: Math.max(0, next[idx]!.qtyMilli) + qtyMilli };
@@ -239,11 +255,15 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
     const code = query.trim();
     if (!code) return;
     try {
-      const r = await get<{ product: ProductView; qtyMilli: number }>(`/catalog/scan/${encodeURIComponent(code)}`);
-      addProduct(r.product, r.qtyMilli);
+      const r = await get<{ product: ProductView; qtyMilli: number; scale?: { content: string; value: number } }>(`/catalog/scan/${encodeURIComponent(code)}`);
+      if (!r.scale && byWeight(r.product)) {
+        setQuery("");
+        setResults(null);
+        setWeighing(r.product);
+      } else addProduct(r.product, r.qtyMilli);
     } catch (e) {
       if (e instanceof ApiError && e.code === "UNKNOWN_BARCODE") {
-        if (results?.length === 1) return addProduct(results[0]!);
+        if (results?.length === 1) return pick(results[0]!);
         setMessage({ kind: "warn", text: `${t("unknownCode")} (${code})`, unknownCode: code });
       } else setMessage({ kind: "error", text: describeError(e) });
     }
@@ -459,7 +479,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             const color = (p.categoryId && categoryColor.get(p.categoryId)) || colorFor(p.categoryId ?? p.id);
             const out = p.trackStock && p.stockMilli !== null && p.stockMilli <= 0;
             return (
-              <button key={flash.product === p.id ? `${p.id}-${flash.tick}` : p.id} className={`ptile${flash.product === p.id ? " added" : ""}`} onClick={() => addProduct(p)} style={{ "--cat": color } as React.CSSProperties} title={p.name}>
+              <button key={flash.product === p.id ? `${p.id}-${flash.tick}` : p.id} className={`ptile${flash.product === p.id ? " added" : ""}`} onClick={() => pick(p)} style={{ "--cat": color } as React.CSSProperties} title={p.name}>
                 {inCart.get(p.id) ? <span className="ptile-incart">×{fmtQty(inCart.get(p.id)!)}</span> : null}
                 <span className="ptile-name">{p.name}</span>
                 <span className="ptile-foot">
@@ -601,6 +621,18 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
       </section>
 
       {!ctx.session && openPrompt && <OpenSessionDialog ctx={ctx} onClose={() => setOpenPrompt(false)} />}
+      {weighing && (
+        <WeighDialog
+          product={weighing}
+          currency={ctx.currency}
+          cfg={scaleCfg}
+          onCancel={() => setWeighing(null)}
+          onConfirm={(grams) => {
+            addProduct(weighing, grams);
+            setWeighing(null);
+          }}
+        />
+      )}
       {showHeld && (
         <div className="modal-backdrop" onClick={() => setShowHeld(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -1006,6 +1038,70 @@ export function ReceiptActions({ ctx, saleId, text, autoPrint = false, onPrinted
         <button disabled={busy} onClick={() => void run(false)}>{status && !status.ok ? t("retryPrint") : t("print")}</button>
         {ctx.can("sale.reprint") && <button disabled={busy} onClick={() => void run(true)}>{t("reprint")}</button>}
         {busy && <span className="muted">Impression…</span>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Pesée d'un article vendu au kilo : poids en direct de la balance reliée au PC (bouton actif seulement quand le
+ * poids est stable), ou saisie au pavé si la balance n'est pas branchée.
+ */
+function WeighDialog({ product, currency, cfg, onCancel, onConfirm }: { product: ProductView; currency: string; cfg: (ScaleConfig & { connection: "none" | "serial" }) | null; onCancel: () => void; onConfirm: (grams: number) => void }) {
+  const [scale, setScale] = useState<ScaleState | null>(null);
+  const [manual, setManual] = useState(cfg?.connection !== "serial");
+  const [buf, setBuf] = useState("");
+  useEffect(() => subscribeScale(setScale), []);
+  const live = !manual && scale?.status === "connected";
+  const grams = live ? Math.max(0, scale?.grams ?? 0) : Math.round(toNumber(buf) * 1000);
+  const stable = live ? !!scale?.stable : true;
+  const ok = grams > 0 && stable;
+  const press = (k: string) => setBuf((b) => (k === "del" ? b.slice(0, -1) : pushKey(b, k, 3)));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCancel();
+      else if (e.key === "Enter" && ok) onConfirm(grams);
+      else if (manual && /^\d$/.test(e.key)) press(e.key);
+      else if (manual && (e.key === "," || e.key === ".")) press(",");
+      else if (manual && e.key === "Backspace") press("del");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  const kg = (g: number) => (g / 1000).toFixed(3).replace(".", ",");
+  return (
+    <div className="modal-backdrop" onClick={onCancel}>
+      <div className="modal weigh" style={{ width: "min(480px, 100%)" }} onClick={(e) => e.stopPropagation()}>
+        <div className="row" style={{ marginBottom: 6 }}>
+          <h2 className="grow" style={{ margin: 0 }}>{product.name}</h2>
+          <button className="ghost icon" onClick={onCancel} aria-label="Fermer"><Icon name="close" size={20} /></button>
+        </div>
+        <div className="muted">{money(product.priceMinor, currency)} le kilo</div>
+        <div className={`weigh-display${live ? (stable ? " stable" : " moving") : ""}`}>
+          <span className="weigh-kg">{kg(grams)} <small>kg</small></span>
+          <span className="weigh-price">{money(Math.round((product.priceMinor * grams) / 1000), currency)}</span>
+          {live && <span className={`weigh-state ${stable ? "ok" : "warn"}`}>{stable ? "Poids stable" : "Stabilisation…"}</span>}
+        </div>
+        {!manual && scale?.status !== "connected" && (
+          <div className="alert warn">
+            {scale?.status === "unsupported" ? "Ce poste ne permet pas de lire une balance série." : scale?.status === "error" ? `Balance : ${scale.error}` : "Balance non connectée."}
+            {cfg && scale?.status !== "unsupported" && (
+              <button style={{ marginInlineStart: 8 }} onClick={() => void connectScale(cfg, true)}>Connecter la balance</button>
+            )}
+          </div>
+        )}
+        {manual && (
+          <div className="numpad three" style={{ marginTop: 10 }}>
+            {["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0"].map((k) => <button key={k} onClick={() => press(k)}>{k}</button>)}
+            <button onClick={() => press("del")} aria-label="Effacer"><Icon name="backspace" size={22} /></button>
+          </div>
+        )}
+        <div className="row" style={{ marginTop: 12, flexWrap: "nowrap" }}>
+          <button onClick={() => setManual((m) => !m)}>{manual ? "Lire la balance" : "Saisir le poids"}</button>
+          <button className="primary big grow" disabled={!ok} onClick={() => onConfirm(grams)}>
+            Ajouter {kg(grams)} kg
+          </button>
+        </div>
       </div>
     </div>
   );

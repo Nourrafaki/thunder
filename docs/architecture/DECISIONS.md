@@ -300,3 +300,15 @@ nombre d articles, moyens de paiement, total ; retours en orange). Ticket affich
 Réimprimer. Retour guidé : quantités au − / + bornées au retournable, « Tout retourner », motif et moyen de
 remboursement en un toucher (moyen d origine par défaut), montant estimé ; le moteur calcule le montant exact,
 remet le stock et refuse un retour au-delà du vendu.
+
+## D26 — Balance (2026-11-27)
+
+Deux modes, cumulables, réglés par poste (Paramètres > Balance ; notice `docs/operations/BALANCE.md`) :
+1. étiquettes de balance étiqueteuse : EAN-13 « 2X + PLU + valeur + clé », valeur = poids (g) ou prix (centimes),
+   PLU de 4 à 6 chiffres ; l article est retrouvé par référence ou code-barres égal au PLU ; clé de contrôle vérifiée
+   (`INVALID_BARCODE`) ; un vrai EAN connu reste prioritaire ; désactivé par défaut ;
+2. balance reliée au PC (RS-232 / USB-série) lue par Web Serial (aucun module natif) : seule la permission « serial »
+   est accordée dans Electron ; demande du poids aucune / ENQ / W / P ; trames CAS, Toledo SICS, génériques, Dibal ;
+   « Ajouter » seulement sur poids stable ; saisie au pavé en secours.
+Articles au kilo : toucher la tuile ouvre la pesée ; chaque pesée est une ligne distincte. Quantités affichées avec
+virgule (1,25). À valider sur la balance réelle du client (format d étiquette, vitesse, commande).

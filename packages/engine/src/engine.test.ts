@@ -370,6 +370,65 @@ describe("réglages d'impression du poste", () => {
   });
 });
 
+describe("balance (articles au poids)", () => {
+  /** Construit une étiquette EAN-13 « préfixe + PLU + valeur » avec sa clé de contrôle. */
+  const label = (prefix: string, plu: string, value: string) => {
+    const body = prefix + plu + value;
+    let sum = 0;
+    for (let i = 0; i < 12; i++) sum += Number(body[i]) * (i % 2 === 0 ? 1 : 3);
+    return body + String((10 - (sum % 10)) % 10);
+  };
+  let tomatoes: string;
+  beforeEach(() => {
+    tomatoes = engine.catalog.upsertProduct(owner, { name: "Tomates", unit: "kg", sku: "123", priceMinor: 800, taxRateBp: 0 }).id;
+  });
+
+  it("désactivé par défaut : une étiquette de balance reste un code inconnu", () => {
+    expect(engine.settings.scale(owner).barcodes.enabled).toBe(false);
+    expect(() => engine.catalog.scan(owner, label("21", "00123", "01250"))).toThrow(/code-barres inconnu/);
+  });
+
+  it("étiquette au poids : PLU retrouvé par la référence, 1,250 kg ajouté", () => {
+    engine.settings.updateScale(owner, { barcodes: { enabled: true } });
+    const r = engine.catalog.scan(owner, label("21", "00123", "01250"));
+    expect(r.product.id).toBe(tomatoes);
+    expect(r.qtyMilli).toBe(1250);
+    engine.cash.open(owner, { openingMinor: 0 });
+    const sale = engine.sales.complete(owner, {
+      idempotencyKey: key(),
+      lines: [{ productId: r.product.id, qtyMilli: r.qtyMilli }],
+      payments: [{ method: "cash", amountMinor: 1000 }]
+    });
+    expect(sale.sale.totals.totalMinor).toBe(1000); // 1,250 kg × 8,00 = 10,00
+  });
+
+  it("étiquette au prix : la quantité est déduite du prix unitaire, au gramme près", () => {
+    engine.settings.updateScale(owner, { barcodes: { enabled: true, content: "price" } });
+    const r = engine.catalog.scan(owner, label("22", "00123", "00600")); // 6,00 MAD à 8,00 le kg
+    expect(r.qtyMilli).toBe(750);
+  });
+
+  it("clé de contrôle fausse ou PLU inconnu : refus explicite, jamais un mauvais article", () => {
+    engine.settings.updateScale(owner, { barcodes: { enabled: true } });
+    const good = label("21", "00123", "01250");
+    const bad = good.slice(0, 12) + String((Number(good[12]) + 1) % 10);
+    expect(() => engine.catalog.scan(owner, bad)).toThrow(/clé de contrôle/);
+    expect(() => engine.catalog.scan(owner, label("21", "00999", "01250"))).toThrow(/PLU 999/);
+  });
+
+  it("le PLU peut aussi être un code-barres de l'article ; un vrai EAN reste prioritaire", () => {
+    engine.settings.updateScale(owner, { barcodes: { enabled: true } });
+    const bananas = engine.catalog.upsertProduct(owner, { name: "Bananes", unit: "kg", priceMinor: 1500, barcodes: ["2100456"] }).id;
+    expect(engine.catalog.scan(owner, label("21", "00456", "00500")).product.id).toBe(bananas);
+    expect(engine.catalog.scan(owner, "6111251841251").product.id).toBe(coffee);
+  });
+
+  it("réglages de la balance réservés au gérant", () => {
+    expect(() => engine.settings.updateScale(cashier, { connection: "serial" })).toThrow(/settings.manage/);
+    expect(engine.settings.updateScale(owner, { connection: "serial", baudRate: 9600, request: "ENQ" })).toMatchObject({ connection: "serial", request: "ENQ" });
+  });
+});
+
 describe("modèles de ticket versionnés (§5.5)", () => {
   const logo = { width: 16, height: 2, monoBase64: Buffer.from([0xff, 0x00, 0x0f, 0xf0]).toString("base64") };
   const body = (over: Record<string, unknown> = {}) => ({

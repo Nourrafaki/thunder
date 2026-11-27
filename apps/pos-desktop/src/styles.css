@@ -1029,3 +1029,14 @@ button.stockx-kpi-btn { flex-direction: column; align-items: flex-start; justify
 .tickx-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .tickx-methods button { min-height: 52px; justify-content: flex-start; gap: 10px; font-weight: 500; }
 .tickx-methods button.active { background: var(--text); color: var(--surface); border-color: transparent; }
+
+/* ---- Pesée ---------------------------------------------------------------- */
+.weigh-display { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 12px 0 4px; padding: 16px; border-radius: calc(var(--radius) + 2px); background: var(--bg); border: 2px solid var(--hairline); transition: border-color var(--t-out) var(--ease); }
+.weigh-display.stable { border-color: var(--ok); }
+.weigh-display.moving { border-color: var(--warn); }
+.weigh-kg { font-family: var(--font-display); font-size: 2.8em; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.weigh-kg small { font-size: 0.45em; color: var(--muted); }
+.weigh-price { font-size: 1.2em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.weigh-state { font-size: 0.86em; font-weight: 600; }
+.weigh-state.ok { color: var(--ok); }
+.weigh-state.warn { color: var(--warn); }

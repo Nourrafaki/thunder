@@ -28,7 +28,34 @@ export const printerSettingsSchema = z.object({
 });
 export type PrinterSettings = z.infer<typeof printerSettingsSchema>;
 
-const terminalSettingsSchema = z.object({ printer: printerSettingsSchema.default(printerSettingsSchema.parse({})) }).passthrough();
+/**
+ * Balance du poste.
+ *  - connection « serial » : balance reliée au PC (RS-232 ou USB-série), lue par l'interface (Web Serial) ;
+ *    request = commande envoyée pour demander le poids (« none » : la balance l'envoie en continu).
+ *  - barcodes : étiquettes imprimées par une balance étiqueteuse, EAN-13 « 2X + PLU + valeur + clé »,
+ *    la valeur étant le poids en grammes (« weight ») ou le prix en centimes (« price »).
+ */
+export const scaleSettingsSchema = z.object({
+  connection: z.enum(["none", "serial"]).default("none"),
+  baudRate: z.union([z.literal(1200), z.literal(2400), z.literal(4800), z.literal(9600), z.literal(19200), z.literal(38400)]).default(9600),
+  request: z.enum(["none", "W", "ENQ", "P"]).default("none"),
+  barcodes: z
+    .object({
+      enabled: z.boolean().default(false),
+      prefixes: z.array(z.string().regex(/^2\d$/)).min(1).max(10).default(["21", "22", "23", "24", "25", "26", "27", "28", "29"]),
+      content: z.enum(["weight", "price"]).default("weight"),
+      pluLength: z.union([z.literal(4), z.literal(5), z.literal(6)]).default(5)
+    })
+    .default(() => ({ enabled: false, prefixes: ["21", "22", "23", "24", "25", "26", "27", "28", "29"], content: "weight" as const, pluLength: 5 as const }))
+});
+export type ScaleSettings = z.infer<typeof scaleSettingsSchema>;
+
+const terminalSettingsSchema = z
+  .object({
+    printer: printerSettingsSchema.default(printerSettingsSchema.parse({})),
+    scale: scaleSettingsSchema.default(scaleSettingsSchema.parse({}))
+  })
+  .passthrough();
 
 export class SettingsService {
   constructor(private readonly deps: EngineDeps) {}
@@ -46,6 +73,23 @@ export class SettingsService {
   /** Lecture autorisée à tout utilisateur connecté du poste (nécessaire pour imprimer). */
   printer(actor: EngineActor): PrinterSettings {
     return this.read(actor).printer;
+  }
+
+  /** Lecture autorisée à tout utilisateur connecté du poste (nécessaire pour peser et scanner). */
+  scale(actor: EngineActor): ScaleSettings {
+    return this.read(actor).scale;
+  }
+
+  updateScale(actor: EngineActor, input: unknown): ScaleSettings {
+    requirePermission(actor, "settings.manage");
+    const current = this.read(actor);
+    const patch = (input ?? {}) as Partial<ScaleSettings>;
+    const next = scaleSettingsSchema.parse({ ...current.scale, ...patch, barcodes: { ...current.scale.barcodes, ...(patch.barcodes ?? {}) } });
+    this.deps.db
+      .prepare("UPDATE terminal SET settings_json = ? WHERE id = ? AND tenant_id = ?")
+      .run(JSON.stringify({ ...current, scale: next }), actor.terminalId, actor.tenantId);
+    audit(this.deps, actor, "settings.scale.updated", "terminal", actor.terminalId, { connection: next.connection, barcodes: next.barcodes.enabled, content: next.barcodes.content });
+    return next;
   }
 
   updatePrinter(actor: EngineActor, input: unknown): PrinterSettings {

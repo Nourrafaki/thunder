@@ -170,6 +170,15 @@ function createWindow() {
     }
   });
   mainWindow.setMenu(null);
+  // Balance série (Web Serial) : seule la permission « serial » est accordée, et seulement pour un port série ;
+  // on prend le premier port proposé (une caisse n'a en général qu'un adaptateur série).
+  const ses = mainWindow.webContents.session;
+  ses.on("select-serial-port", (event, portList, _wc, callback) => {
+    event.preventDefault();
+    callback(portList[0] ? portList[0].portId : "");
+  });
+  ses.setPermissionCheckHandler((_wc, permission) => permission === "serial");
+  ses.setDevicePermissionHandler((details) => details.deviceType === "serial");
   // Écran tactile : pas de zoom par pincement ni par double toucher.
   mainWindow.webContents.on("did-finish-load", () => void mainWindow?.webContents.setVisualZoomLevelLimits(1, 1).catch(() => undefined));
   mainWindow.once("ready-to-show", () => {

@@ -1,4 +1,5 @@
 import { DomainError, parseMajorToMinor, requirePermission } from "@thunder/domain";
+import { scaleSettingsSchema } from "./settings.js";
 import { importRowSchema, productUpsertSchema, type ImportRow, type ProductUpsert } from "@thunder/contracts";
 import { audit, iso, newId, normalizeSearch, notFound, type EngineActor, type EngineDeps } from "./context.js";
 
@@ -112,12 +113,14 @@ export class CatalogService {
   }
 
   /** Scan : code connu → produit ; code inconnu → erreur explicite, aucun produit inventé (§13). */
-  scan(actor: EngineActor, code: string): { product: ProductView; qtyMilli: number } {
+  scan(actor: EngineActor, code: string): { product: ProductView; qtyMilli: number; scale?: { content: "weight" | "price"; value: number } } {
     requirePermission(actor, "catalog.view");
     const row = this.deps.db
       .prepare(`SELECT product_id, qty_milli FROM barcode WHERE tenant_id = ? AND value = ?`)
       .get(actor.tenantId, code.trim()) as { product_id: string; qty_milli: number } | undefined;
     if (!row) {
+      const weighed = this.scanScaleLabel(actor, code.trim());
+      if (weighed) return weighed;
       throw new DomainError("UNKNOWN_BARCODE", "code-barres inconnu. Créer la fiche si vous y êtes autorisé.", {
         code: code.trim(),
         canCreate: actor.permissions.has("catalog.edit")
@@ -126,6 +129,42 @@ export class CatalogService {
     const product = this.get(actor, row.product_id);
     if (!product.isActive) throw new DomainError("PRODUCT_INACTIVE", "produit désactivé", { productId: product.id });
     return { product, qtyMilli: row.qty_milli };
+  }
+
+  /**
+   * Étiquette de balance (EAN-13 « 2X + PLU + valeur + clé ») : retrouve l'article par son PLU (code-barres ou
+   * référence égal au PLU, ou code « 2X + PLU ») et en déduit la quantité (poids en g, ou prix en centimes).
+   * null si le code n'a pas ce format ou si les étiquettes de balance ne sont pas activées sur ce poste.
+   */
+  private scanScaleLabel(actor: EngineActor, code: string): { product: ProductView; qtyMilli: number; scale: { content: "weight" | "price"; value: number } } | null {
+    const settingsRow = this.deps.db.prepare("SELECT settings_json FROM terminal WHERE id = ? AND tenant_id = ?").get(actor.terminalId, actor.tenantId) as { settings_json: string } | undefined;
+    const parsed = scaleSettingsSchema.safeParse(JSON.parse(settingsRow?.settings_json || "{}").scale ?? {});
+    const cfg = parsed.success ? parsed.data.barcodes : null;
+    if (!cfg?.enabled || !/^\d{13}$/.test(code) || !cfg.prefixes.includes(code.slice(0, 2))) return null;
+    if (!ean13Valid(code)) throw new DomainError("INVALID_BARCODE", "étiquette de balance mal lue (clé de contrôle fausse) : scanner à nouveau");
+    const plu = code.slice(2, 2 + cfg.pluLength);
+    const value = Number(code.slice(2 + cfg.pluLength, 12));
+    const pluShort = String(Number(plu));
+    const match = this.deps.db
+      .prepare(
+        `SELECT p.id FROM product p WHERE p.tenant_id = @t AND (
+           p.sku IN (@plu, @pluShort) OR p.id IN (SELECT product_id FROM barcode WHERE tenant_id = @t AND value IN (@plu, @pluShort, @prefixed))
+         ) ORDER BY p.is_active DESC LIMIT 1`
+      )
+      .get({ t: actor.tenantId, plu, pluShort, prefixed: code.slice(0, 2 + cfg.pluLength) }) as { id: string } | undefined;
+    if (!match) {
+      throw new DomainError("UNKNOWN_BARCODE", `article de balance inconnu (PLU ${pluShort}) : renseigner ce PLU comme référence ou code-barres de l'article`, {
+        code,
+        plu: pluShort,
+        canCreate: actor.permissions.has("catalog.edit")
+      });
+    }
+    const product = this.get(actor, match.id);
+    if (!product.isActive) throw new DomainError("PRODUCT_INACTIVE", "produit désactivé", { productId: product.id });
+    if (value <= 0) throw new DomainError("VALIDATION", "étiquette de balance sans poids ni prix");
+    // Poids : valeur en grammes = millièmes de kilo. Prix : quantité = prix ÷ prix unitaire, au gramme près.
+    const qtyMilli = cfg.content === "weight" ? value : Math.max(1, Math.round((value * 1000) / Math.max(1, product.priceMinor)));
+    return { product, qtyMilli, scale: { content: cfg.content, value } };
   }
 
   favorites(actor: EngineActor): ProductView[] {
@@ -408,3 +447,11 @@ export interface ImportPreview {
 }
 
 export type { ImportRow };
+
+/** Clé de contrôle EAN-13. */
+export function ean13Valid(code: string): boolean {
+  if (!/^\d{13}$/.test(code)) return false;
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += Number(code[i]) * (i % 2 === 0 ? 1 : 3);
+  return (10 - (sum % 10)) % 10 === Number(code[12]);
+}
