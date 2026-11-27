@@ -725,3 +725,11 @@ h1, .paysc-big, .ototal-grand, .rcsc-change strong, .pay-display, .rcsc-main h1,
   .rail-user { padding-top: 4px; }
   .shell .rail .rail-user .user-chip { min-height: 48px; padding: 2px; }
 }
+/* Rail recadré : les onglets se partagent toute la hauteur (pas de trou), logo pleine largeur, filets bord à bord. */
+.rail-spacer { flex: 0 0 0; min-height: 0; }
+.shell .rail > button { flex: 1 1 0; min-height: 50px; max-height: 120px; }
+.rail-brand { margin: 0 -8px 6px; padding: 4px 8px 10px; }
+.rail-brand img { width: 100%; max-width: 80px; max-height: 60px; }
+.rail-user { margin: 6px -8px 0; padding: 8px 8px 0; }
+.rail-foot { margin: 0 -8px; padding: 8px 8px 2px; }
+@media (max-height: 720px) { .rail-brand img { max-height: 44px; } }
