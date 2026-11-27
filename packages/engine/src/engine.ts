@@ -1,4 +1,5 @@
 import { backupDatabase, integrityCheck, openAndMigrate, type LocalDatabase } from "@thunder/database-local";
+import { PromotionService } from "./promotions.js";
 import { requirePermission } from "@thunder/domain";
 import { AuthService } from "./auth.js";
 import { CashService } from "./cash.js";
@@ -30,6 +31,7 @@ export class Engine {
   readonly stock: StockService;
   readonly reports: ReportsService;
   readonly settings: SettingsService;
+  readonly promotions: PromotionService;
   readonly receipts: ReceiptService;
   readonly themes: ThemeService;
   readonly users: UsersService;
@@ -42,6 +44,7 @@ export class Engine {
     this.catalog = new CatalogService(this.deps);
     this.cash = new CashService(this.deps);
     this.settings = new SettingsService(this.deps);
+    this.promotions = new PromotionService(this.deps);
     this.receipts = new ReceiptService(this.deps, this.settings);
     this.themes = new ThemeService(this.deps);
     this.users = new UsersService(this.deps);

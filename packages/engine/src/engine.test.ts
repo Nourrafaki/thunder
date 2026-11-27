@@ -386,6 +386,55 @@ describe("réglages d'impression du poste", () => {
   });
 });
 
+describe("promotions automatiques", () => {
+  beforeEach(() => engine.cash.open(owner, { openingMinor: 0 }));
+  const sell = (lines: { productId: string; qtyMilli: number; discount?: { kind: "percent"; value: number } }[], pay: number) =>
+    engine.sales.complete(owner, { idempotencyKey: key(), lines, payments: [{ method: "cash", amountMinor: pay }] }).sale;
+
+  it("prix promo appliqué par le moteur, motif enregistré sur la ligne", () => {
+    engine.promotions.upsert(owner, { name: "Shampoing à 10", kind: "price", value: 1000, productIds: [shampoo] });
+    const s = sell([{ productId: shampoo, qtyMilli: 2000 }], 2000);
+    expect(s.totals.totalMinor).toBe(2000); // 2 × 10,00 au lieu de 2 × 14,00
+    expect(s.lines[0]!.discountMinor).toBe(800);
+    const reason = (engine["deps"] as { db: { prepare: (q: string) => { get: (id: string) => { discount_reason: string } } } }).db.prepare("SELECT discount_reason FROM sale_line WHERE id = ?").get(s.lines[0]!.id).discount_reason;
+    expect(reason).toBe("Promo : Shampoing à 10");
+  });
+
+  it("2 achetés = 1 offert sur une catégorie ; la plus avantageuse l'emporte", () => {
+    const cat = engine.catalog.upsertCategory(owner, { name: "Boissons" }).id;
+    const ver = engine.catalog.get(owner, coffee).version;
+    engine.catalog.upsertProduct(owner, { id: coffee, expectedVersion: ver, name: "Café Tiger", priceMinor: 2000, taxRateBp: 2000, barcodes: ["6111251841251"], categoryId: cat });
+    engine.promotions.upsert(owner, { name: "2+1", kind: "buy_get", qtyA: 2, qtyB: 1, categoryIds: [cat] });
+    engine.promotions.upsert(owner, { name: "−10 %", kind: "percent", value: 1000, productIds: [coffee] });
+    engine.stock.adjust(owner, { productId: coffee, qtyMilli: 5000, kind: "receipt", reason: "test" });
+    expect(sell([{ productId: coffee, qtyMilli: 3000 }], 4000).totals.totalMinor).toBe(4000); // 2+1 (−20,00) > −10 % (−6,00)
+    expect(sell([{ productId: coffee, qtyMilli: 1000 }], 1800).totals.totalMinor).toBe(1800); // seul −10 % s'applique
+  });
+
+  it("une remise manuelle remplace la promotion (pas de cumul)", () => {
+    engine.promotions.upsert(owner, { name: "−50 %", kind: "percent", value: 5000, productIds: [shampoo] });
+    expect(sell([{ productId: shampoo, qtyMilli: 1000, discount: { kind: "percent", value: 1000 } }], 1260).totals.totalMinor).toBe(1260);
+  });
+
+  it("promotion désactivée, pas encore commencée ou terminée : ignorée", () => {
+    const p = engine.promotions.upsert(owner, { name: "Bientôt", kind: "percent", value: 5000, productIds: [shampoo], startsAt: "2099-01-01T00:00:00.000Z" });
+    expect(engine.promotions.live(owner)).toHaveLength(0);
+    engine.promotions.upsert(owner, { ...p, startsAt: null, endsAt: "2000-01-01T00:00:00.000Z" });
+    expect(engine.promotions.live(owner)).toHaveLength(0);
+    engine.promotions.upsert(owner, { ...p, startsAt: null, endsAt: null, isActive: false });
+    expect(sell([{ productId: shampoo, qtyMilli: 1000 }], 1400).totals.totalMinor).toBe(1400);
+    engine.promotions.remove(owner, p.id);
+    expect(engine.promotions.list(owner)).toHaveLength(0);
+  });
+
+  it("droits et validations", () => {
+    expect(() => engine.promotions.upsert(cashier, { name: "X", kind: "percent", value: 1000, productIds: [shampoo] })).toThrow(/catalog.edit/);
+    expect(() => engine.promotions.upsert(owner, { name: "Sans cible", kind: "percent", value: 1000 })).toThrow(/au moins un article/);
+    expect(() => engine.promotions.upsert(owner, { name: "Lot", kind: "bundle", qtyA: 1, value: 500, productIds: [shampoo] })).toThrow(/2 ou plus/);
+    expect(engine.promotions.live(cashier)).toEqual([]);
+  });
+});
+
 describe("balance (articles au poids)", () => {
   /** Construit une étiquette EAN-13 « préfixe + PLU + valeur » avec sa clé de contrôle. */
   const label = (prefix: string, plu: string, value: string) => {

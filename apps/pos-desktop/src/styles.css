@@ -1059,3 +1059,21 @@ button.stockx-kpi-btn { flex-direction: column; align-items: flex-start; justify
 .setupx-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .setupx-chosen { gap: 8px; border-radius: 999px; min-height: 40px; }
 @media (max-width: 900px) { .setupx-types { grid-template-columns: 1fr; } .setupx-type { min-height: 0; } }
+
+/* ---- Promotions --------------------------------------------------------------- */
+.ptile-promo { position: absolute; bottom: 10px; inset-inline-end: 10px; padding: 2px 8px; border-radius: 6px; background: var(--danger); color: #fff; font-size: 0.74em; font-weight: 700; letter-spacing: 0.01em; }
+.ptile:has(.ptile-promo) .ptile-price { padding-inline-end: 0; }
+.oline-promo { margin-inline-start: 8px; background: var(--danger-bg); color: var(--danger); border-radius: 999px; padding: 0 8px; font-weight: 600; }
+.count-badge { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 0.75em; font-weight: 700; margin-inline-start: 6px; }
+.promo-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 16px; text-align: center; color: var(--muted); }
+.promo-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--hairline); }
+.promo-row.selected { background: var(--primary-soft); }
+.promo-badge { justify-self: start; padding: 6px 10px; border-radius: 8px; background: var(--danger); color: #fff; font-weight: 700; font-size: 0.9em; text-align: center; }
+.promo-badge.off, .promo-badge.ended { background: var(--hairline-strong); color: var(--text); }
+.promo-badge.soon { background: var(--warn-bg); color: var(--warn); }
+.promo-body { flex-direction: column; align-items: flex-start; gap: 2px; min-height: 56px; padding: 4px; border: 0; background: transparent; text-align: start; font-weight: 400; min-width: 0; }
+.promo-body:disabled { opacity: 1; cursor: default; }
+.promo-actions { display: flex; gap: 6px; align-items: center; }
+.promo-found { display: flex; flex-direction: column; margin-top: 4px; border: 1px solid var(--hairline); border-radius: var(--radius); overflow: hidden; }
+.promo-found button { justify-content: flex-start; gap: 10px; border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0; min-height: 44px; font-weight: 400; }
+@media (max-width: 1180px) { .promo-row { grid-template-columns: 100px minmax(0, 1fr) auto; } .promo-actions { grid-column: 2 / -1; } }

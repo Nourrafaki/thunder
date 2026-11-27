@@ -266,6 +266,13 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
   app.get("/settings/printer", async (req) => ({ ...engine.settings.printer(req.actor), dots: dotsFor(engine.settings.printer(req.actor).paperWidthMm) }));
   app.post("/settings/printer", async (req) => engine.settings.updatePrinter(req.actor, req.body));
   app.get("/settings/scale", async (req) => engine.settings.scale(req.actor));
+  app.get("/promotions", async (req) => engine.promotions.list(req.actor));
+  app.get("/promotions/live", async (req) => engine.promotions.live(req.actor));
+  app.post("/promotions", async (req) => engine.promotions.upsert(req.actor, req.body));
+  app.post<{ Params: { id: string } }>("/promotions/:id/delete", async (req) => {
+    engine.promotions.remove(req.actor, req.params.id);
+    return { ok: true };
+  });
   app.post("/settings/scale", async (req) => engine.settings.updateScale(req.actor, req.body));
 
   app.get<{ Params: { id: string } }>("/sales/:id/print-job", async (req) => engine.sales.latestPrintJobFor(req.actor, req.params.id));

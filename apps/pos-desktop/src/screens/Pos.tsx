@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { computeSale, type SaleLineInput } from "@thunder/domain";
+import { bestPromotion, computeSale, promotionBadge, promotionIsLive, promotionTargets, type Promotion, type SaleLineInput } from "@thunder/domain";
 import { ApiError, describeError, get, getText, post, type ProductView, type SaleView } from "../api.ts";
 import { money, newIdempotencyKey, parseMoney, qty as fmtQty } from "../format.ts";
 import { useT } from "../i18n.ts";
@@ -22,6 +22,7 @@ interface CartLine {
   productId: string;
   label: string;
   unit: string;
+  categoryId: string | null;
   unitPriceMinor: number;
   taxRateBp: number;
   priceIncludesTax: boolean;
@@ -164,23 +165,52 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
   const categoryColor = useMemo(() => new Map(categories.map((c) => [c.id, catColorOf(c)])), [categories]);
   const hasFavorites = products.some((p) => p.isFavorite);
 
+  // Promotions en vigueur : rechargées régulièrement ; le moteur refait exactement le même calcul à l'encaissement.
+  const [promos, setPromos] = useState<Promotion[]>([]);
+  useEffect(() => {
+    const load = () => get<Promotion[]>("/promotions/live").then(setPromos).catch(() => undefined);
+    void load();
+    const id = setInterval(load, 120_000);
+    return () => clearInterval(id);
+  }, []);
+  const linePromos = useMemo(() => {
+    const now = new Date().toISOString();
+    return cart.map((l) => (l.discountBp ? null : bestPromotion(promos, { productId: l.productId, categoryId: l.categoryId, qtyMilli: Math.max(1, l.qtyMilli), unitPriceMinor: l.unitPriceMinor }, now)));
+  }, [cart, promos]);
+  /** Badge « promo » d'une tuile : la première promotion en vigueur qui vise l'article. */
+  const tilePromo = useCallback(
+    (p: ProductView) => {
+      const now = new Date().toISOString();
+      const hit = promos.find((x) => promotionIsLive(x, now) && promotionTargets(x, { productId: p.id, categoryId: p.categoryId }));
+      return hit ? promotionBadge(hit) : null;
+    },
+    [promos]
+  );
+
   const computed = useMemo(() => {
     if (cart.length === 0) return null;
     try {
-      const inputs: SaleLineInput[] = cart.map((l) => ({
-        productId: l.productId,
-        label: l.label,
-        qtyMilli: Math.max(1, l.qtyMilli),
-        unitPriceMinor: l.unitPriceMinor,
-        taxRateBp: l.taxRateBp,
-        priceIncludesTax: l.priceIncludesTax,
-        ...(l.discountBp ? { discount: { kind: "percent" as const, value: l.discountBp } } : {})
-      }));
+      const inputs: SaleLineInput[] = cart.map((l, i) => {
+        const promo = linePromos[i];
+        return {
+          productId: l.productId,
+          label: l.label,
+          qtyMilli: Math.max(1, l.qtyMilli),
+          unitPriceMinor: l.unitPriceMinor,
+          taxRateBp: l.taxRateBp,
+          priceIncludesTax: l.priceIncludesTax,
+          ...(l.discountBp
+            ? { discount: { kind: "percent" as const, value: l.discountBp } }
+            : promo
+              ? { discount: { kind: "fixed" as const, value: promo.discountMinor } }
+              : {})
+        };
+      });
       return computeSale(inputs);
     } catch {
       return null;
     }
-  }, [cart]);
+  }, [cart, linePromos]);
 
   // La ligne sélectionnée (souvent la dernière ajoutée) reste visible dans le ticket.
   useEffect(() => {
@@ -221,7 +251,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
         return next;
       }
       setSelected(c.length);
-      return [...c, { productId: p.id, label: p.name, unit: p.unit, unitPriceMinor: p.priceMinor, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, qtyMilli }];
+      return [...c, { productId: p.id, label: p.name, unit: p.unit, categoryId: p.categoryId, unitPriceMinor: p.priceMinor, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, qtyMilli }];
     });
     setBuffer(null);
     setPadMode("qty");
@@ -328,7 +358,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
       const lines: CartLine[] = [];
       for (const l of c.lines) {
         const p = await get<ProductView>(`/catalog/products/${l.productId}`);
-        lines.push({ productId: p.id, label: p.name, unit: p.unit, unitPriceMinor: p.priceMinor, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, qtyMilli: l.qtyMilli, ...(l.discount ? { discountBp: l.discount.value, discountReason: l.discount.reason } : {}) });
+        lines.push({ productId: p.id, label: p.name, unit: p.unit, categoryId: p.categoryId, unitPriceMinor: p.priceMinor, taxRateBp: p.taxRateBp, priceIncludesTax: p.priceIncludesTax, qtyMilli: l.qtyMilli, ...(l.discount ? { discountBp: l.discount.value, discountReason: l.discount.reason } : {}) });
       }
       setCart(lines);
       selectLine(lines.length ? lines.length - 1 : null);
@@ -481,6 +511,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             return (
               <button key={flash.product === p.id ? `${p.id}-${flash.tick}` : p.id} className={`ptile${flash.product === p.id ? " added" : ""}`} onClick={() => pick(p)} style={{ "--cat": color } as React.CSSProperties} title={p.name}>
                 {inCart.get(p.id) ? <span className="ptile-incart">×{fmtQty(inCart.get(p.id)!)}</span> : null}
+                {tilePromo(p) ? <span className="ptile-promo">{tilePromo(p)}</span> : null}
                 <span className="ptile-name">{p.name}</span>
                 <span className="ptile-foot">
                   <span className="ptile-price">{money(p.priceMinor, ctx.currency)}</span>
@@ -551,6 +582,11 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
                   {(!!l.discountBp || (editing && padMode === "discount")) && (
                     <span className={`oline-disc${editing && padMode === "discount" ? " editing" : ""}`}>
                       remise {editing && padMode === "discount" ? buffer || "0" : String((l.discountBp ?? 0) / 100).replace(".", ",")} %
+                    </span>
+                  )}
+                  {!l.discountBp && linePromos[idx] && !(editing && padMode === "discount") && (
+                    <span className="oline-promo">
+                      {promotionBadge(linePromos[idx]!.promotion)} · −{money(linePromos[idx]!.discountMinor, ctx.currency)}
                     </span>
                   )}
                 </span>

@@ -432,5 +432,33 @@ DELETE FROM role_permission
 WHERE permission IN ('reports.own', 'reports.team')
   AND role_id IN (SELECT id FROM role WHERE code IN ('cashier', 'branch_manager'));
 `
+  },
+  {
+    version: 9,
+    name: "promotions",
+    sql: `
+CREATE TABLE promotion (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenant(id),
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('percent','price','buy_get','bundle')),
+  value INTEGER NOT NULL DEFAULT 0,
+  qty_a INTEGER,
+  qty_b INTEGER,
+  starts_at TEXT,
+  ends_at TEXT,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX idx_promotion_live ON promotion(tenant_id, is_active);
+CREATE TABLE promotion_target (
+  promotion_id TEXT NOT NULL REFERENCES promotion(id) ON DELETE CASCADE,
+  product_id TEXT,
+  category_id TEXT,
+  CHECK ((product_id IS NULL) <> (category_id IS NULL))
+) STRICT;
+CREATE INDEX idx_promotion_target ON promotion_target(promotion_id);
+`
   }
 ];

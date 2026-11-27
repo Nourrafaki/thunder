@@ -321,3 +321,13 @@ cuisine ; rendez-vous et fiche client). Le choix prépare Thunder : style (Comme
 Restaurant, Salon), cinq catégories de départ colorées propres au métier, et en salon un nouvel article est une
 prestation par défaut. Tout reste modifiable ensuite. Le changement « commerce → style Commerce » remplace l ancien
 « commerce → style Thunder ».
+
+## D28 — Promotions automatiques (2026-11-27)
+
+Quatre types (calcul pur `@thunder/domain/promotions`, partagé moteur / écran) : prix promo, remise en %, « X achetés
+= Y offerts » (unités entières), lot à prix fixe (lots complets). Cible : articles et/ou catégories ; dates de début
+et de fin (fin incluse côté écran, exclusive en base) ; activable. Règles : la promotion la plus avantageuse pour le
+client l emporte ; une remise manuelle du caissier remplace la promotion sur la ligne (pas de cumul) ; le **moteur**
+applique les promotions à l encaissement (jamais reprises de l écran) et note « Promo : nom » sur la ligne.
+Gestion : Catalogue > Promotions (droit catalog.edit) ; en vente, badge sur les tuiles et remise affichée sur la
+ligne. Migration 9 : tables `promotion`, `promotion_target`.

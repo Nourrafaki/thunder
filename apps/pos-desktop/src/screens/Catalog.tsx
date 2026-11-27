@@ -4,6 +4,8 @@ import { money, parseMoney, qty as fmtQty } from "../format.ts";
 import { Icon } from "../icons.tsx";
 import type { AppContextValue } from "../App.tsx";
 import { CATEGORY_PALETTE, categoryColor } from "../categoryColors.ts";
+import { Promotions } from "./Promotions.tsx";
+import { promotionIsLive, type Promotion } from "@thunder/domain";
 
 /*
  * Catalogue, pensé pour l'écran tactile : recherche instantanée, filtres en un toucher, liste lisible,
@@ -69,7 +71,13 @@ export function Catalog({ ctx }: { ctx: AppContextValue }) {
   const [preview, setPreview] = useState<{ rows: unknown[]; result: ImportPreview } | null>(null);
   const [showCats, setShowCats] = useState(false);
   const [limit, setLimit] = useState(150);
+  const [view, setView] = useState<"list" | "promos">("list");
+  const [promos, setPromos] = useState<Promotion[]>([]);
   const canEdit = ctx.can("catalog.edit");
+  const loadPromos = useCallback(() => get<Promotion[]>("/promotions").then(setPromos).catch(() => undefined), []);
+  useEffect(() => {
+    void loadPromos();
+  }, [loadPromos]);
   const cur = ctx.currency;
 
   const load = useCallback(async () => {
@@ -194,6 +202,27 @@ export function Catalog({ ctx }: { ctx: AppContextValue }) {
     }
   };
 
+  if (view === "promos") {
+    return (
+      <>
+        {toast && <div className="toast ok catx-toast" onClick={() => setToast(null)}>{toast}</div>}
+        <Promotions
+          promotions={promos}
+          products={products.filter((p) => p.isActive)}
+          categories={categories}
+          currency={cur}
+          canEdit={canEdit}
+          onBack={() => setView("list")}
+          onChanged={async (msg) => {
+            await loadPromos();
+            if (msg) setToast(msg);
+          }}
+        />
+      </>
+    );
+  }
+  const livePromos = promos.filter((p) => promotionIsLive(p, new Date().toISOString())).length;
+
   const filters: [Filter, string, number][] = [
     ["all", "Tous", counts.all],
     ["fav", "Favoris", counts.fav],
@@ -217,6 +246,9 @@ export function Catalog({ ctx }: { ctx: AppContextValue }) {
               + Nouvel article
             </button>
           )}
+          <button className="big" onClick={() => setView("promos")}>
+            Promotions {livePromos > 0 && <span className="count-badge">{livePromos}</span>}
+          </button>
           {canEdit && <button className="big" onClick={() => setShowCats(true)}>Catégories</button>}
           {ctx.can("catalog.import") && (
             <label className="btn-like big-like">

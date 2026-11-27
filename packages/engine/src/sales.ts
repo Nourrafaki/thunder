@@ -1,5 +1,6 @@
 import {
   assertDiscountAllowed,
+  bestPromotion,
   computeSale,
   divRound,
   DomainError,
@@ -13,6 +14,7 @@ import { audit, deviceOffsetMin, enqueueOutbox, iso, newId, notFound, type Engin
 import type { CashService } from "./cash.js";
 import type { SettingsService } from "./settings.js";
 import type { ReceiptService } from "./receipts.js";
+import { PromotionService } from "./promotions.js";
 
 export interface SaleLineView {
   id: string;
@@ -196,6 +198,12 @@ export class SalesService {
    * de l'événement de synchronisation et du travail d'impression (§7 règle 1).
    * Clé d'idempotence : une commande rejouée renvoie la vente existante sans double effet.
    */
+  private promoService: PromotionService | null = null;
+  private livePromotions(tenantId: string) {
+    this.promoService ??= new PromotionService(this.deps);
+    return this.promoService.liveFor(tenantId);
+  }
+
   complete(actor: EngineActor, input: unknown): { sale: SaleView; replayed: boolean } {
     requirePermission(actor, "sale.create");
     const cmd: CompleteSaleCommand = completeSaleCommandSchema.parse(input);
@@ -206,10 +214,13 @@ export class SalesService {
 
     const session = this.cash.requireOpenSession(actor);
 
+    // Promotions en vigueur : appliquées par le moteur, jamais reprises de l'écran ; une remise manuelle les remplace.
+    const promos = this.livePromotions(actor.tenantId);
+    const nowIso = iso(this.deps.clock);
     const lineInputs: SaleLineInput[] = cmd.lines.map((l) => {
       const p = db
-        .prepare("SELECT id, name, price_minor, tax_rate_bp, price_includes_tax, is_active, kind, track_stock FROM product WHERE id = ? AND tenant_id = ?")
-        .get(l.productId, actor.tenantId) as { id: string; name: string; price_minor: number; tax_rate_bp: number; price_includes_tax: number; is_active: number; kind: string; track_stock: number } | undefined;
+        .prepare("SELECT id, name, price_minor, tax_rate_bp, price_includes_tax, is_active, kind, track_stock, category_id FROM product WHERE id = ? AND tenant_id = ?")
+        .get(l.productId, actor.tenantId) as { id: string; name: string; price_minor: number; tax_rate_bp: number; price_includes_tax: number; is_active: number; kind: string; track_stock: number; category_id: string | null } | undefined;
       if (!p) throw notFound("produit", l.productId);
       if (p.is_active !== 1) throw new DomainError("PRODUCT_INACTIVE", `produit désactivé : ${p.name}`, { productId: p.id });
       const gross = divRound(p.price_minor * l.qtyMilli, 1000);
@@ -218,6 +229,8 @@ export class SalesService {
         assertDiscountAllowed(actor, "line", effectiveBp);
       }
       const performer = l.performerEmployeeId === undefined ? actor.employeeId : l.performerEmployeeId;
+      const promo = l.discount ? null : bestPromotion(promos, { productId: p.id, categoryId: p.category_id, qtyMilli: l.qtyMilli, unitPriceMinor: p.price_minor }, nowIso);
+      const discount = l.discount ?? (promo ? { kind: "fixed" as const, value: promo.discountMinor, reason: `Promo : ${promo.promotion.name}` } : undefined);
       return {
         productId: p.id,
         label: p.name,
@@ -225,7 +238,7 @@ export class SalesService {
         unitPriceMinor: p.price_minor,
         taxRateBp: p.tax_rate_bp,
         priceIncludesTax: p.price_includes_tax === 1,
-        ...(l.discount ? { discount: l.discount } : {}),
+        ...(discount ? { discount } : {}),
         performerEmployeeId: performer,
         ...(l.shares ? { shares: l.shares } : {})
       };
@@ -272,7 +285,7 @@ export class SalesService {
       );
       computed.lines.forEach((l, i) => {
         const lineId = newId();
-        const src = cmd.lines[i]!;
+        const src = lineInputs[i]!;
         insLine.run(
           lineId, actor.tenantId, saleId, i + 1, l.productId, l.label, l.qtyMilli, l.unitPriceMinor, l.taxRateBp, l.priceIncludesTax ? 1 : 0,
           src.discount?.kind === "percent" ? src.discount.value : null, l.discountMinor, src.discount?.reason ?? null,
