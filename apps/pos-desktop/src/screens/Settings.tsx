@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReceiptLayout } from "@thunder/printing";
 import { describeError, get, post } from "../api.ts";
 import { rasterizeLayout, type PrinterSettingsView } from "../print.ts";
-import { drawerSoundEnabled, playDrawerSound, setDrawerSoundEnabled } from "../sound.ts";
+import { drawerSoundEnabled, drawerSoundStyle, playDrawerSound, setDrawerSoundEnabled, setDrawerSoundStyle, type DrawerSoundStyle } from "../sound.ts";
 import type { AppContextValue } from "../App.tsx";
 import { ReceiptEditor } from "./ReceiptEditor.tsx";
 import { ThemeEditor } from "./ThemeEditor.tsx";
@@ -252,8 +252,14 @@ export function Settings({ ctx }: { ctx: AppContextValue }) {
 /** Son joué à chaque ouverture du tiroir (réglage propre à ce poste). */
 function DrawerSoundRow() {
   const [on, setOn] = useState(drawerSoundEnabled);
+  const [style, setStyle] = useState<DrawerSoundStyle>(drawerSoundStyle);
+  const pick = (s: DrawerSoundStyle) => {
+    setDrawerSoundStyle(s);
+    setStyle(s);
+    playDrawerSound(true, s);
+  };
   return (
-    <div className="row" style={{ gap: 10 }}>
+    <div className="stack" style={{ gap: 8 }}>
       <label className="row" style={{ margin: 0 }}>
         <input
           type="checkbox"
@@ -266,7 +272,15 @@ function DrawerSoundRow() {
         />{" "}
         Jouer un son à l'ouverture du tiroir (sur ce poste)
       </label>
-      <button className="ghost" onClick={() => playDrawerSound(true)}>Écouter</button>
+      {on && (
+        <div className="row" style={{ gap: 6, paddingInlineStart: 26 }}>
+          <div className="segmented">
+            <button className={style === "drawer" ? "active" : ""} onClick={() => pick("drawer")}>Tiroir-caisse</button>
+            <button className={style === "register" ? "active" : ""} onClick={() => pick("register")}>Caisse enregistreuse</button>
+          </div>
+          <button className="ghost" onClick={() => playDrawerSound(true)}>Écouter</button>
+        </div>
+      )}
     </div>
   );
 }
