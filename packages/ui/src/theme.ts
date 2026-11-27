@@ -51,6 +51,8 @@ export interface ThemeBody {
     railStyle?: RailStyle;
     /** Tuiles d'articles : contour fin, fond teinté par catégorie, ou bandeau de couleur. */
     tileStyle?: TileStyle;
+    /** Écran de vente : « tiles » = tactile à tuiles ; « scan » = supermarché (ticket, touches de fonction, pavé ×). */
+    saleMode?: "tiles" | "scan";
   };
   defaultMode: ColorMode;
 }
@@ -357,7 +359,7 @@ export const THEME_PRESETS: Record<"thunder" | "retail" | "restaurant" | "salon"
     name: "Commerce",
     preset: "retail",
     colors: { primary: "#047857", accent: "#1d4ed8", neutral: "cool" },
-    layout: { density: "compact", touchSize: "standard", tileSize: "small", cartSide: "right", showStockOnTiles: true, railStyle: "light", tileStyle: "banner" },
+    layout: { density: "compact", touchSize: "standard", tileSize: "small", cartSide: "right", showStockOnTiles: true, railStyle: "light", tileStyle: "banner", saleMode: "scan" },
     shape: { buttons: "square" }
   }),
   restaurant: base({

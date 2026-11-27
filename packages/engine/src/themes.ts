@@ -53,7 +53,8 @@ export const themeBodySchema = z.object({
     showStockOnTiles: z.boolean(),
     // Ajoutés le 2026-11-27 : absents des thèmes plus anciens, qui gardent l'aspect d'avant (barre claire, contours).
     railStyle: z.enum(["light", "dark", "brand"]).default("light"),
-    tileStyle: z.enum(["outline", "tinted", "banner"]).default("outline")
+    tileStyle: z.enum(["outline", "tinted", "banner"]).default("outline"),
+    saleMode: z.enum(["tiles", "scan"]).default("tiles")
   }),
   defaultMode: z.enum(["light", "dark", "system"])
 }) satisfies z.ZodType<ThemeBody, unknown>;

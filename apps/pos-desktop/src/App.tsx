@@ -91,8 +91,16 @@ export function App() {
   useEffect(() => {
     void loadInstallation();
     const onUnauth = () => setActor(null);
+    const onNav = (e: Event) => {
+      const target = (e as CustomEvent<string>).detail;
+      if (["sell", "cash", "sales", "reports", "catalog", "stock", "settings"].includes(target)) setScreen(target as Screen);
+    };
     window.addEventListener("thunder:unauthenticated", onUnauth);
-    return () => window.removeEventListener("thunder:unauthenticated", onUnauth);
+    window.addEventListener("thunder:navigate", onNav);
+    return () => {
+      window.removeEventListener("thunder:unauthenticated", onUnauth);
+      window.removeEventListener("thunder:navigate", onNav);
+    };
   }, [loadInstallation]);
 
   useEffect(() => {

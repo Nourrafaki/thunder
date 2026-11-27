@@ -284,6 +284,13 @@ export function ThemeEditor({ ctx }: { ctx: AppContextValue }) {
 
         <Step n={4} title="Affichage">
           <div className="field">
+            <label>Écran de vente</label>
+            <div className="choice-row">
+              <Choice icon="tablet" label="Tactile" sub="articles en tuiles à toucher" on={(body.layout.saleMode ?? "tiles") === "tiles"} onClick={() => setLayout({ saleMode: "tiles" })} />
+              <Choice icon="cart" label="Supermarché" sub="scanner, touches de fonction, pavé ×" on={body.layout.saleMode === "scan"} onClick={() => setLayout({ saleMode: "scan" })} />
+            </div>
+          </div>
+          <div className="field">
             <label>Mode</label>
             <div className="choice-row">
               <Choice icon="sun" label="Clair" on={body.defaultMode === "light"} onClick={() => update({ defaultMode: "light" })} />

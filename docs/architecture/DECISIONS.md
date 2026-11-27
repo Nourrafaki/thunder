@@ -353,3 +353,13 @@ Application installée : fenêtre Electron plein écran, sans cadre, non focalis
 (automatique ou choisi), ouverte au démarrage si activée (Paramètres > Écran client, réglage par poste) ; pont
 preload limité à ouvrir / fermer / lister les moniteurs. Sans Electron : ouverture dans une fenêtre à part.
 N affiche jamais d autre chiffre que le ticket en cours ni le nom du caissier.
+
+## D31 — Mode « Supermarché » de l écran de vente (2026-11-27)
+
+D après les photos de caisse de grande surface fournies par le gérant : écran à scanner d abord. Ticket en grand à
+gauche (« Client suivant » quand vide, dernière vente rappelée), gros TOTAL ; à droite douze touches de fonction
+colorées (Choix article, Info prix, Retour article, Duplicata dernier ticket, Mise en attente, Rappeler, Quantité,
+Remise %, Supprimer ligne, Ouvrir tiroir, Abandon ticket confirmé, Clôture), champ de code, pavé de caisse avec ×
+(quantité multipliée pour le prochain article), ←, C, 00, TOTAL et ✓. Paiement : billets de 20 / 50 / 100 / 200
+à toucher (MAD, EUR). Choix par thème (`layout.saleMode` : tactile à tuiles ou supermarché ; Commerce = supermarché)
+dans Paramètres > Apparence. Même moteur, mêmes promotions, balance et écran client. Photos gardées hors dépôt.

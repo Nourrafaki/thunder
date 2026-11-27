@@ -10,6 +10,7 @@ import { categoryColor as catColorOf, hashColor } from "../categoryColors.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { connectScale, subscribeScale, type ScaleConfig, type ScaleState } from "../scale.ts";
 import { onCustomer, publishCustomer, type CustomerMessage } from "../customerChannel.ts";
+import { playDrawerSound } from "../sound.ts";
 
 /*
  * Écran de vente organisé comme les caisses tactiles courantes (type Odoo POS) :
@@ -215,7 +216,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
 
   // La ligne sélectionnée (souvent la dernière ajoutée) reste visible dans le ticket.
   useEffect(() => {
-    if (selected !== null) document.querySelector(".oline.selected")?.scrollIntoView({ block: "nearest" });
+    if (selected !== null) document.querySelector(".oline.selected, .spos-line.selected")?.scrollIntoView({ block: "nearest" });
   }, [selected, cart.length]);
 
   const selectLine = (idx: number | null) => {
@@ -226,6 +227,11 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
   // Retour visuel : la tuile touchée répond, la ligne concernée glisse en place.
   const [flash, setFlash] = useState<{ line: number; product: string; tick: number }>({ line: -1, product: "", tick: 0 });
   const [weighing, setWeighing] = useState<ProductView | null>(null);
+  const [mult, setMult] = useState<number | null>(null);
+  const multRef = useRef<number | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [priceCheck, setPriceCheck] = useState(false);
+  const [lastSale, setLastSale] = useState<{ number: string; changeMinor: number; totalMinor: number } | null>(null);
   const [scaleCfg, setScaleCfg] = useState<(ScaleConfig & { connection: "none" | "serial" }) | null>(null);
   useEffect(() => {
     get<ScaleConfig & { connection: "none" | "serial" }>("/settings/scale")
@@ -240,6 +246,13 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
   const pick = (p: ProductView) => (byWeight(p) ? setWeighing(p) : addProduct(p));
 
   const addProduct = (p: ProductView, qtyMilli = 1000) => {
+    // Mode supermarché : « 6 × » puis scan = 6 articles (jamais pour un article au poids).
+    const m = multRef.current;
+    if (m) {
+      if (!byWeight(p)) qtyMilli = qtyMilli * m;
+      multRef.current = null;
+      setMult(null);
+    }
     const merge = !byWeight(p);
     const existing = merge ? cart.findIndex((l) => l.productId === p.id && !l.discountBp) : -1;
     setFlash((f) => ({ line: existing >= 0 ? existing : cart.length, product: p.id, tick: f.tick + 1 }));
@@ -455,6 +468,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
   );
 
   const onSaleDone = async (sale: SaleView) => {
+    setLastSale({ number: sale.number, changeMinor: sale.changeMinor, totalMinor: sale.totals.totalMinor });
     publishCustomer({ type: "done", currency: ctx.currency, totalMinor: sale.totals.totalMinor, changeMinor: sale.changeMinor });
     const receipt = await getText(`/sales/${sale.id}/receipt`).catch(() => "");
     setDone({ sale, receipt });
@@ -483,9 +497,8 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
   const current = selected !== null ? cart[selected] : undefined;
   const itemCount = cart.reduce((a, l) => a + (l.qtyMilli % 1000 === 0 ? l.qtyMilli / 1000 : 1), 0);
 
-  return (
-    <div className={`opos${theme.layout.cartSide === "left" ? " order-left" : ""}`}>
-      {/* ——— Articles ——— */}
+  const scanMode = (theme.layout.saleMode ?? "tiles") === "scan";
+  const productsSection = (
       <section className="opos-products">
         <div className="opos-search">
           <input
@@ -581,8 +594,8 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
           />
         )}
       </section>
-
-      {/* ——— Ticket + pavé ——— */}
+  );
+  const orderSection = (
       <section className="opos-order">
         <div className="opos-order-head">
           <strong className="grow">Commande en cours</strong>
@@ -694,6 +707,185 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
           )}
         </div>
       </section>
+  );
+
+  /** Mode supermarché : chiffres tapés au pavé (ou douchette) dans le même champ que la recherche. */
+  const padKey = (k: string) => {
+    if (k === "C") {
+      setQuery("");
+      setMult(null);
+      multRef.current = null;
+    } else if (k === "←") setQuery((q) => q.slice(0, -1));
+    else if (k === "×") {
+      const n = Number(query.trim());
+      if (Number.isInteger(n) && n >= 1 && n <= 999) {
+        setMult(n);
+        multRef.current = n;
+        setQuery("");
+      } else setMessage({ kind: "warn", text: "Tapez une quantité (1 à 999) puis ×, puis scannez l'article." });
+    } else if (k === "✓") void onSearchEnter();
+    else setQuery((q) => (q.length < 30 ? q + k : q));
+  };
+  const navigate = (screen: string) => window.dispatchEvent(new CustomEvent("thunder:navigate", { detail: screen }));
+  const sel = selected !== null ? cart[selected] : undefined;
+  const fnQty = () => {
+    const n = Number(query.replace(",", "."));
+    if (selected === null || !sel) return setMessage({ kind: "warn", text: "Touchez d'abord une ligne du ticket." });
+    if (!Number.isFinite(n) || n <= 0) return setMessage({ kind: "warn", text: "Tapez la quantité au pavé, puis « Quantité »." });
+    setCart((c) => c.map((l, i) => (i === selected ? { ...l, qtyMilli: Math.round(n * 1000) } : l)));
+    setQuery("");
+  };
+  const fnDiscount = () => {
+    const n = Number(query.replace(",", "."));
+    if (selected === null || !sel) return setMessage({ kind: "warn", text: "Touchez d'abord une ligne du ticket." });
+    if (!Number.isFinite(n) || n <= 0 || n > 100) return setMessage({ kind: "warn", text: "Tapez le pourcentage au pavé (ex. 10), puis « Remise »." });
+    const bp = Math.round(n * 100);
+    if (bp > ctx.actor.maxLineDiscountBp) return setMessage({ kind: "error", text: `Remise au-delà de votre plafond (${ctx.actor.maxLineDiscountBp / 100} %).` });
+    setCart((c) => c.map((l, i) => (i === selected ? { ...l, discountBp: bp } : l)));
+    setQuery("");
+  };
+  const reprintLast = async () => {
+    try {
+      const last = (await get<SaleView[]>("/sales?limit=1"))[0];
+      if (!last) return setMessage({ kind: "warn", text: "Aucun ticket à réimprimer." });
+      const r = await printSale(last.id, { reprint: true });
+      setMessage({ kind: r.ok ? "ok" : "error", text: r.ok ? `Duplicata du ticket ${last.number} imprimé.` : r.message });
+    } catch (e) {
+      setMessage({ kind: "error", text: describeError(e) });
+    }
+  };
+  const openDrawer = async () => {
+    try {
+      await post("/cash/drawer/open", { reason: "Ouverture depuis l'écran de vente" });
+      playDrawerSound();
+    } catch (e) {
+      setMessage({ kind: "error", text: describeError(e) });
+    }
+  };
+  const fn: { label: string; icon: IconName; tone: "blue" | "orange" | "red" | "plain"; onClick: () => void; disabled?: boolean; badge?: number }[] = [
+    { label: "Choix article", icon: "box", tone: "blue", onClick: () => setPicker(true) },
+    { label: "Info prix", icon: "search", tone: "orange", onClick: () => setPriceCheck(true) },
+    { label: "Retour article", icon: "back", tone: "orange", onClick: () => navigate("sales"), disabled: !ctx.can("sale.return") },
+    { label: "Duplicata dernier ticket", icon: "receipt", tone: "plain", onClick: () => void reprintLast(), disabled: !ctx.can("sale.reprint") },
+    { label: "Mise en attente", icon: "pause", tone: "plain", onClick: () => void holdCart(), disabled: cart.length === 0 },
+    { label: "Rappeler", icon: "cart", tone: "plain", onClick: () => setShowHeld(true), disabled: held.length === 0, badge: held.length },
+    { label: "Quantité", icon: "layers", tone: "plain", onClick: fnQty, disabled: !sel },
+    { label: "Remise %", icon: "percent", tone: "plain", onClick: fnDiscount, disabled: !sel || ctx.actor.maxLineDiscountBp === 0 },
+    { label: "Supprimer ligne", icon: "trash", tone: "plain", onClick: () => selected !== null && removeLine(selected), disabled: !sel },
+    { label: "Ouvrir tiroir", icon: "cash", tone: "plain", onClick: () => void openDrawer(), disabled: !ctx.can("cash.movement") },
+    { label: confirmClear ? "Confirmer l'abandon ?" : "Abandon ticket", icon: "close", tone: "red", onClick: () => (confirmClear ? (setCart([]), selectLine(null), setConfirmClear(false)) : setConfirmClear(true)), disabled: cart.length === 0 },
+    { label: "Clôture", icon: "check", tone: "orange", onClick: () => navigate("cash") }
+  ];
+
+  const scanMain = (
+    <>
+      <section className="spos-ticket">
+        <div className="spos-head">
+          <strong className="grow">Vente en cours</strong>
+          {held.length > 0 && <span className="pill warn">{held.length} en attente</span>}
+          <span className="muted">{itemCount} article(s)</span>
+        </div>
+        <div className="spos-lines">
+          {cart.length === 0 ? (
+            <div className="spos-next">
+              <strong>Client suivant</strong>
+              <span>Scannez le premier article</span>
+              {lastSale && (
+                <span className="muted">
+                  Dernier ticket {lastSale.number} · {money(lastSale.totalMinor, ctx.currency)}
+                  {lastSale.changeMinor > 0 ? ` · rendu ${money(lastSale.changeMinor, ctx.currency)}` : ""}
+                </span>
+              )}
+            </div>
+          ) : (
+            cart.map((l, idx) => {
+              const cl = computed?.lines[idx];
+              const pr = !l.discountBp ? linePromos[idx] : null;
+              return (
+                <button key={flash.line === idx ? `${idx}-${flash.tick}` : idx} className={`spos-line${selected === idx ? " selected" : ""}${flash.line === idx ? " fresh" : ""}`} onClick={() => selectLine(selected === idx ? null : idx)}>
+                  <span className="spos-name">{l.label}</span>
+                  <span className="spos-amount">{cl && l.qtyMilli > 0 ? money(cl.netMinor, ctx.currency) : "—"}</span>
+                  <span className="spos-detail">
+                    {fmtQty(l.qtyMilli)} × {money(l.unitPriceMinor, ctx.currency)}
+                    {l.unit !== "pc" ? ` / ${l.unit}` : ""}
+                    {pr && <span className="oline-promo">{promotionBadge(pr.promotion)} · −{money(pr.discountMinor, ctx.currency)}</span>}
+                    {!!l.discountBp && <span className="oline-disc">remise {String(l.discountBp / 100).replace(".", ",")} %</span>}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+        <div className="spos-total">
+          <span className="spos-total-label">TOTAL</span>
+          <strong>{money(computed?.totals.totalMinor ?? 0, ctx.currency)}</strong>
+          <span className="muted small">
+            dont TVA {money(computed?.totals.taxMinor ?? 0, ctx.currency)}
+            {computed && computed.totals.discountMinor > 0 ? ` · économies ${money(computed.totals.discountMinor, ctx.currency)}` : ""}
+          </span>
+        </div>
+      </section>
+
+      <section className="spos-side">
+        {message && !message.unknownCode && message.kind !== "error" && (
+          <div className={`toast ${message.kind}`} role="status" onClick={() => setMessage(null)}>{message.text}</div>
+        )}
+        {message && (message.unknownCode || message.kind === "error") && (
+          <div className={`alert ${message.kind}`} onClick={() => !message.unknownCode && setMessage(null)}>
+            {message.text}
+            {message.unknownCode && ctx.can("catalog.edit") && (
+              <QuickCreate code={message.unknownCode} onCreated={(p) => { setMessage(null); addProduct(p); void loadCatalog(); }} />
+            )}
+          </div>
+        )}
+        {!ctx.session && <button className="alert warn" style={{ textAlign: "start" }} onClick={() => setOpenPrompt(true)}>Caisse fermée : toucher ici pour l'ouvrir.</button>}
+        <div className="spos-fn">
+          {fn.map((f) => (
+            <button key={f.label} className={`spos-key ${f.tone}`} disabled={f.disabled} onClick={f.onClick}>
+              <Icon name={f.icon} size={24} />
+              <span>{f.label}</span>
+              {f.badge ? <span className="spos-badge">{f.badge}</span> : null}
+            </button>
+          ))}
+        </div>
+        <div className="spos-entry">
+          {mult && <span className="spos-mult">{mult} ×</span>}
+          <span className={`grow ${query ? "" : "muted"}`}>{query || "Code-barres, PLU ou quantité"}</span>
+        </div>
+        <div className="spos-pad">
+          {["7", "8", "9", "×", "4", "5", "6", "←", "1", "2", "3", "C", "0", "00"].map((k) => (
+            <button key={k} className={`spos-padkey${["×", "←", "C"].includes(k) ? " op" : ""}`} onClick={() => padKey(k)}>{k}</button>
+          ))}
+          <button className="spos-padkey ok" onClick={() => padKey("✓")} aria-label="Valider le code"><Icon name="check" size={28} strokeWidth={2.5} /></button>
+          <button className="spos-padkey total" disabled={cart.length === 0} onClick={goPay}>
+            <span>TOTAL</span>
+            <small>{money(computed?.totals.totalMinor ?? 0, ctx.currency)}</small>
+          </button>
+        </div>
+      </section>
+    </>
+  );
+
+  return (
+    <div className={scanMode ? "spos" : `opos${theme.layout.cartSide === "left" ? " order-left" : ""}`}>
+      {scanMode ? scanMain : (
+        <>
+          {productsSection}
+          {orderSection}
+        </>
+      )}
+      {scanMode && picker && (
+        <div className="modal-backdrop" onClick={() => setPicker(false)}>
+          <div className="modal spos-picker" onClick={(e) => e.stopPropagation()}>
+            <div className="row" style={{ marginBottom: 8 }}>
+              <h2 className="grow" style={{ margin: 0 }}>Choix article{mult ? ` · ${mult} ×` : ""}</h2>
+              <button className="primary" onClick={() => setPicker(false)}>Terminé</button>
+            </div>
+            {productsSection}
+          </div>
+        </div>
+      )}
+      {priceCheck && <PriceCheck currency={ctx.currency} promos={promos} onClose={() => setPriceCheck(false)} onAdd={(p) => { setPriceCheck(false); pick(p); }} />}
 
       {!ctx.session && openPrompt && <OpenSessionDialog ctx={ctx} onClose={() => setOpenPrompt(false)} />}
       {weighing && (
@@ -951,6 +1143,16 @@ function PaymentScreen({ ctx, totalMinor, cart, onBack, onDone }: { ctx: AppCont
       </header>
       <div className="paysc-body">
         <aside className="paysc-methods">
+          {currencyHasBills(ctx.currency) && (
+            <div className="paysc-bills">
+              {[2000, 5000, 10000, 20000].map((v) => (
+                <button key={v} className={`bill bill-${v / 100}`} onClick={() => press(`+${v / 100}`)} aria-label={`Billet de ${v / 100}`}>
+                  <span className="bill-value">{v / 100}</span>
+                  <span className="bill-cur">{ctx.currency === "MAD" ? "DIRHAMS" : ctx.currency}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="section-title">Moyens de paiement</div>
           {methods.map((m) => (
             <button key={m.k} className="paymethod" onClick={() => addMethod(m.k)}>
@@ -1180,6 +1382,63 @@ function WeighDialog({ product, currency, cfg, onCancel, onConfirm }: { product:
             Ajouter {kg(grams)} kg
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Billets proposés à l'écran de paiement (dirham marocain et euro). */
+function currencyHasBills(currency: string): boolean {
+  return currency === "MAD" || currency === "EUR";
+}
+
+/** Info prix : scanner ou chercher un article pour voir son prix, sa promotion et son stock, sans l'ajouter. */
+function PriceCheck({ currency, promos, onClose, onAdd }: { currency: string; promos: Promotion[]; onClose: () => void; onAdd: (p: ProductView) => void }) {
+  const [code, setCode] = useState("");
+  const [found, setFound] = useState<ProductView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const look = async () => {
+    const c = code.trim();
+    if (!c) return;
+    setError(null);
+    try {
+      setFound((await get<{ product: ProductView }>(`/catalog/scan/${encodeURIComponent(c)}`)).product);
+    } catch {
+      const r = await get<{ products: ProductView[] }>(`/catalog/search?q=${encodeURIComponent(c)}&limit=2`).catch(() => ({ products: [] as ProductView[] }));
+      if (r.products.length >= 1) setFound(r.products[0]!);
+      else {
+        setFound(null);
+        setError(`Aucun article pour « ${c} ».`);
+      }
+    }
+    setCode("");
+  };
+  const now = new Date().toISOString();
+  const promo = found ? promos.find((x) => promotionIsLive(x, now) && promotionTargets(x, { productId: found.id, categoryId: found.categoryId })) : undefined;
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" style={{ width: "min(520px, 100%)" }} onClick={(e) => e.stopPropagation()}>
+        <div className="row" style={{ marginBottom: 10 }}>
+          <h2 className="grow" style={{ margin: 0 }}>Info prix</h2>
+          <button className="ghost icon" onClick={onClose} aria-label="Fermer"><Icon name="close" size={20} /></button>
+        </div>
+        <div className="row" style={{ flexWrap: "nowrap" }}>
+          <input autoFocus placeholder="Scanner l'article ou taper son nom" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void look()} />
+          <button onClick={() => void look()} disabled={!code.trim()}>Voir</button>
+        </div>
+        {error && <div className="alert warn" style={{ marginTop: 10 }}>{error}</div>}
+        {found && (
+          <div className="pricecheck">
+            <strong className="pc-name">{found.name}</strong>
+            <span className="pc-price">{money(found.priceMinor, currency)}{found.unit !== "pc" ? <small> / {found.unit}</small> : null}</span>
+            {promo && <span className="cd-promo-badge">{promotionBadge(promo)} · {promo.name}</span>}
+            <span className="muted">
+              {found.categoryName ?? "Sans catégorie"}
+              {found.trackStock && found.stockMilli !== null ? ` · stock ${fmtQty(found.stockMilli)} ${found.unit}` : ""}
+            </span>
+            <button className="primary big" onClick={() => onAdd(found)}>Ajouter au ticket</button>
+          </div>
+        )}
       </div>
     </div>
   );

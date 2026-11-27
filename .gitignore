@@ -15,3 +15,7 @@ build/
 # Skills tiers installés par « npx skills add » (39 Mo, réinstallables) — hors dépôt
 .agents/
 skills-lock.json
+
+# Photos de référence fournies par le gérant (captures d autres logiciels) : gardées en local
+docs/design/photos-interface/*.jp*g
+docs/design/photos-interface/*.png
