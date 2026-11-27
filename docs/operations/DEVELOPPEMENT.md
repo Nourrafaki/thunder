@@ -36,7 +36,7 @@ Erreurs : `{ code, message, details }` avec codes de `packages/contracts` (ex. `
 - Auth : `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `GET /employees`, `POST /me/pin`
 - Utilisateurs : `GET /users`, `GET /roles`, `POST /users` (création), `POST /users/:id` (nom, rôles, actif, employé), `POST /users/:id/reset-pin`, `POST /users/:id/unlock`
 - Catalogue : `GET /catalog/search?q=`, `GET /catalog/scan/:code`, `GET /catalog/favorites`, `GET/POST /catalog/products`, `GET /catalog/products/:id`, `GET/POST /catalog/categories`, `POST /catalog/import/preview|commit`
-- Caisse : `GET /cash/current`, `POST /cash/open|movement|close`, `GET /cash/history`, `GET /cash/sessions/:id`
+- Caisse : `GET /cash/sessions/:id/z` (rapport Z ou X : données + texte), `POST /cash/sessions/:id/z/print`, `GET /cash/current`, `POST /cash/open|movement|close`, `GET /cash/history`, `GET /cash/sessions/:id`
 - Ventes : `POST /sales`, `POST /sales/return`, `GET /sales`, `GET /sales/:id`, `GET /sales/:id/receipt?duplicate=1&lang=ar`, `POST /sales/:id/reprint`, `POST /sales/hold`, `GET /sales/held`, `POST /sales/held/:id/take`
 - Impression : `GET /print/jobs`, `POST /print/jobs/:id/result`, `GET /print/jobs/:id/layout`, `POST /print/jobs/:id/send` (corps optionnel `{ raster: { width, height, dataBase64 } }`), `POST /print/test`, `GET /sales/:id/print-job`
 - Modèles de ticket : `GET /receipt-templates` (versions), `GET /receipt-templates/editor`, `GET /receipt-templates/:id`, `POST /receipt-templates` (brouillon), `POST /receipt-templates/:id/activate`, `POST /receipt-templates/reset-default`, `POST /receipt-templates/preview` ; `POST /print/test` accepte `{ template }` pour imprimer un brouillon

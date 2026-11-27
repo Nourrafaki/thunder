@@ -3,7 +3,7 @@ import cors from "@fastify/cors";
 import { join } from "node:path";
 import { ZodError } from "zod";
 import { loginCommandSchema, setupCommandSchema } from "@thunder/contracts";
-import { DomainError, Engine, templateBodySchema, type EngineActor } from "@thunder/engine";
+import { DomainError, Engine, templateBodySchema, zReportText, type EngineActor } from "@thunder/engine";
 import {
   bitmapFromBase64,
   dotsFor,
@@ -12,7 +12,8 @@ import {
   encodeTestPage,
   layoutReceipt,
   renderReceiptText,
-  type EscPosOptions
+  type EscPosOptions,
+  EscPosBuilder
 } from "@thunder/printing";
 import { z } from "zod";
 import { THEME_PRESETS } from "@thunder/ui";
@@ -326,6 +327,30 @@ export function buildServer(options: ServerOptions): { app: FastifyInstance; eng
     } else bytes = encodeTestPage(p.paperWidthMm, escOptions(req.actor));
     await sendOrFail(req.actor, bytes);
     return { ok: true, bytes: bytes.length };
+  });
+
+  // Rapport Z / X d'une session : données + texte prêt à imprimer, et impression ESC/POS.
+  app.get<{ Params: { id: string } }>("/cash/sessions/:id/z", async (req) => {
+    const report = engine.zReport(req.actor, req.params.id);
+    const p = engine.settings.printer(req.actor);
+    return { report, text: zReportText(report, p.paperWidthMm === 58 ? 32 : 48).join(String.fromCharCode(10)) };
+  });
+  app.post<{ Params: { id: string } }>("/cash/sessions/:id/z/print", async (req) => {
+    const report = engine.zReport(req.actor, req.params.id);
+    const p = engine.settings.printer(req.actor);
+    const lines = zReportText(report, p.paperWidthMm === 58 ? 32 : 48);
+    const b = new EscPosBuilder(p.codePage).init(p.escT ?? undefined);
+    lines.forEach((l, i) => {
+      const title = i === 3;
+      if (title) b.bold(true);
+      b.line(l);
+      if (title) b.bold(false);
+    });
+    b.feed(4);
+    if (p.cut) b.cut();
+    await sendOrFail(req.actor, b.build());
+    engine.recordAudit(req.actor.tenantId, req.actor, `cash.report_${report.kind.toLowerCase()}_printed`, { sessionId: req.params.id, number: report.number });
+    return { ok: true };
   });
 
   app.post<{ Body: { reason?: string } }>("/cash/drawer/open", async (req) => {

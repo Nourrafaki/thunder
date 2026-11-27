@@ -386,6 +386,54 @@ describe("réglages d'impression du poste", () => {
   });
 });
 
+describe("rapport Z / X de caisse", () => {
+  it("journée complète : ventes, promotion, retour, mouvements, TVA, écart ; numéro Z séquentiel", () => {
+    const session = engine.cash.open(owner, { openingMinor: 50000 });
+    engine.promotions.upsert(owner, { name: "Shampoing à 10", kind: "price", value: 1000, productIds: [shampoo] });
+    const s1 = engine.sales.complete(owner, { idempotencyKey: key(), lines: [{ productId: shampoo, qtyMilli: 2000 }, { productId: coffee, qtyMilli: 1000 }], payments: [{ method: "cash", amountMinor: 4000 }] }).sale;
+    engine.sales.complete(owner, { idempotencyKey: key(), lines: [{ productId: haircut, qtyMilli: 1000 }], payments: [{ method: "card_terminal", amountMinor: 20000 }] });
+    engine.sales.returnSale(owner, { idempotencyKey: key(), originalSaleId: s1.id, lines: [{ saleLineId: s1.lines[1]!.id, qtyMilli: 1000 }], refundMethod: "cash", reason: "erreur" });
+    engine.cash.movement(owner, { kind: "in", amountMinor: 1000, reason: "monnaie" });
+
+    const x = engine.zReport(owner, session.id);
+    expect(x.kind).toBe("X");
+    expect(x.number).toBeNull();
+
+    engine.cash.close(owner, { countedMinor: 53000 });
+    const z = engine.zReport(owner, session.id);
+    expect(z.kind).toBe("Z");
+    expect(z.number).toBe(1);
+    expect(z.sales).toMatchObject({ count: 2, grossMinor: 4800 + 20000, totalMinor: 4000 + 20000 });
+    expect(z.promotions).toEqual([{ name: "Shampoing à 10", lines: 1, discountMinor: 800 }]);
+    expect(z.returns).toMatchObject({ count: 1, totalMinor: -2000 });
+    expect(z.netMinor).toBe(22000);
+    expect(z.methods).toEqual(expect.arrayContaining([{ method: "cash", netMinor: 2000 }, { method: "card_terminal", netMinor: 20000 }]));
+    expect(z.vat.reduce((a, v) => a + v.inclTaxMinor, 0)).toBe(22000);
+    expect(z.vat.find((v) => v.rateBp === 2000)?.taxMinor).toBe(333); // 2 000,00 TTC à 20 % → 333 de TVA
+    expect(z.session.expectedMinor).toBe(50000 + 4000 + 1000 - 2000);
+    expect(z.session.varianceMinor).toBe(0);
+    expect(z.firstTicket).toBeTruthy();
+
+    // deuxième journée : Z numéro 2
+    const s2 = engine.cash.open(owner, { openingMinor: 0 });
+    engine.cash.close(owner, { countedMinor: 0 });
+    expect(engine.zReport(owner, s2.id).number).toBe(2);
+  });
+
+  it("texte imprimable dans la largeur du papier ; réservé à la direction", async () => {
+    const { zReportText } = await import("./zreport.js");
+    const session = engine.cash.open(owner, { openingMinor: 0 });
+    engine.cash.close(owner, { countedMinor: 0 });
+    const z = engine.zReport(owner, session.id);
+    for (const cols of [32, 48]) {
+      const lines = zReportText(z, cols);
+      expect(lines.some((l) => l.includes("RAPPORT Z No 0001"))).toBe(true);
+      expect(lines.every((l) => !/[àâéèêëîïôûùç]/i.test(l))).toBe(true);
+    }
+    expect(() => engine.zReport(cashier, session.id)).toThrow(/cash.view_history/);
+  });
+});
+
 describe("promotions automatiques", () => {
   beforeEach(() => engine.cash.open(owner, { openingMinor: 0 }));
   const sell = (lines: { productId: string; qtyMilli: number; discount?: { kind: "percent"; value: number } }[], pay: number) =>

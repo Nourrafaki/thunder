@@ -1,4 +1,5 @@
 import { backupDatabase, integrityCheck, openAndMigrate, type LocalDatabase } from "@thunder/database-local";
+import { buildZReport, type ZReport } from "./zreport.js";
 import { PromotionService } from "./promotions.js";
 import { requirePermission } from "@thunder/domain";
 import { AuthService } from "./auth.js";
@@ -94,6 +95,11 @@ export class Engine {
   }
 
   /** Journal d'audit pour les opérations système (sauvegardes, restauration) ; acteur facultatif. */
+  /** Rapport Z (session clôturée) ou X (session ouverte) d'une session de caisse. */
+  zReport(actor: EngineActor, sessionId: string): ZReport {
+    return buildZReport(this.deps, this.cash, actor, sessionId);
+  }
+
   recordAudit(tenantId: string, actor: EngineActor | null, action: string, details: Record<string, unknown> = {}): void {
     this.db
       .prepare("INSERT INTO audit_event (id, tenant_id, branch_id, terminal_id, user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, 'backup', NULL, ?, ?)")

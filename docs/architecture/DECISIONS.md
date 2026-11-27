@@ -331,3 +331,14 @@ client l emporte ; une remise manuelle du caissier remplace la promotion sur la 
 applique les promotions à l encaissement (jamais reprises de l écran) et note « Promo : nom » sur la ligne.
 Gestion : Catalogue > Promotions (droit catalog.edit) ; en vente, badge sur les tuiles et remise affichée sur la
 ligne. Migration 9 : tables `promotion`, `promotion_target`.
+
+## D29 — Rapport Z / X (2026-11-27)
+
+Pour chaque session de caisse : rapport **X** tant qu elle est ouverte, rapport **Z** numéroté par poste (Z0001,
+Z0002… dans l ordre des clôtures) une fois clôturée. Contenu : ouverture / clôture (qui, quand), premier et dernier
+ticket, ventes (brut, promotions détaillées par promotion, remises caissier, total TTC), retours, net TTC, par moyen
+de paiement, TVA par taux (HT / TVA / TTC), espèces (fond, ventes, entrées, sorties, remboursements, attendu,
+compté, écart). Calculé à la demande depuis les ventes (rien de stocké en plus). Texte sans accents dans la largeur
+du papier (32 / 48 colonnes), imprimé en ESC/POS ou par la boîte de dialogue Windows sans imprimante de tickets.
+Accès : droit cash.view_history (gérant, responsable, comptable) ; pas les caissiers (D19). Écran Caisse : tuile
+« Rapport X », bouton « Rapport Z » après clôture et sur chaque clôture précédente.

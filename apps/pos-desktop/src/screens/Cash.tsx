@@ -4,6 +4,7 @@ import { dateTime, methodLabel, money, time } from "../format.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import type { AppContextValue } from "../App.tsx";
 import { playDrawerSound } from "../sound.ts";
+import { printViaDialog } from "../print.ts";
 
 /*
  * Écran Caisse, pensé pour l'écran tactile :
@@ -34,6 +35,8 @@ export function Cash({ ctx }: { ctx: AppContextValue }) {
   const [toast, setToast] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [closed, setClosed] = useState<CashSessionView | null>(null);
+  const [zFor, setZFor] = useState<string | null>(null);
+  const canZ = ctx.can("cash.view_history");
   const cur = ctx.currency;
 
   const load = useCallback(async () => {
@@ -78,7 +81,7 @@ export function Cash({ ctx }: { ctx: AppContextValue }) {
       {toast && <div className="toast ok cashx-toast" onClick={() => setToast(null)}>{toast}</div>}
 
       {closed ? (
-        <ClosedSummary s={closed} cur={cur} onDone={() => setClosed(null)} />
+        <ClosedSummary s={closed} cur={cur} onDone={() => setClosed(null)} onZ={canZ ? () => setZFor(closed.id) : undefined} />
       ) : !session ? (
         <OpenCash ctx={ctx} last={history.find((h) => h.status === "closed") ?? null} onOpen={(openingMinor, blind) => run(() => post("/cash/open", { openingMinor, blind }), "Caisse ouverte.")} />
       ) : (
@@ -117,6 +120,7 @@ export function Cash({ ctx }: { ctx: AppContextValue }) {
                 <ActionTile icon="receipt" title="Ouvrir le tiroir" sub="Sans vente, motif noté" onClick={() => setPanel("drawer")} />
               </>
             )}
+            {canZ && <ActionTile icon="chart" title="Rapport X" sub="Chiffres en cours de journée" onClick={() => setZFor(session.id)} />}
             {ctx.can("cash.close") && <ActionTile icon="check" title="Clôturer la caisse" sub="Compter et fermer" tone="strong" onClick={() => setPanel("close")} />}
           </section>
 
@@ -158,12 +162,14 @@ export function Cash({ ctx }: { ctx: AppContextValue }) {
                   </span>
                   <span className="muted small">compté {h.countedMinor !== null ? money(h.countedMinor, cur) : "—"}</span>
                   {h.varianceMinor !== null && <span className={`badge ${h.varianceMinor === 0 ? "ok" : "warn"}`}>{h.varianceMinor === 0 ? "Juste" : `Écart ${money(h.varianceMinor, cur)}`}</span>}
+                  {canZ && <button onClick={() => setZFor(h.id)}>Rapport Z</button>}
                 </div>
               ))}
           </div>
         </section>
       )}
 
+      {zFor && <ZDialog sessionId={zFor} onClose={() => setZFor(null)} />}
       {session && (panel === "in" || panel === "out") && (
         <MovementPanel
           kind={panel}
@@ -460,7 +466,7 @@ function ClosePanel({ cur, expected, onCancel, onSubmit }: { cur: string; expect
   );
 }
 
-function ClosedSummary({ s, cur, onDone }: { s: CashSessionView; cur: string; onDone: () => void }) {
+function ClosedSummary({ s, cur, onDone, onZ }: { s: CashSessionView; cur: string; onDone: () => void; onZ?: () => void }) {
   const v = s.varianceMinor ?? 0;
   return (
     <section className="card cashx-closed">
@@ -472,7 +478,61 @@ function ClosedSummary({ s, cur, onDone }: { s: CashSessionView; cur: string; on
         <div className={v === 0 ? "ok" : "warn"}><span>Écart</span><strong>{v === 0 ? "Juste" : `${v > 0 ? "+" : ""}${money(v, cur)}`}</strong></div>
       </div>
       <p className="muted" style={{ margin: 0 }}>{s.figures.salesCount} vente(s) · fermée par {s.closedByName ?? "—"} · {s.closedAt ? dateTime(s.closedAt) : ""}</p>
-      <button className="primary big" onClick={onDone}>Terminé</button>
+      <div className="row" style={{ justifyContent: "center" }}>
+        {onZ && (
+          <button className="big" onClick={onZ}>
+            <Icon name="printer" size={20} /> Rapport Z
+          </button>
+        )}
+        <button className="primary big" onClick={onDone}>Terminé</button>
+      </div>
     </section>
+  );
+}
+
+/** Rapport Z (session clôturée) ou X (en cours) : aperçu papier, impression sur l'imprimante de tickets. */
+function ZDialog({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
+  const [data, setData] = useState<{ report: { kind: "Z" | "X"; number: number | null }; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    get<{ report: { kind: "Z" | "X"; number: number | null }; text: string }>(`/cash/sessions/${sessionId}/z`)
+      .then(setData)
+      .catch((e) => setMsg({ kind: "error", text: describeError(e) }));
+  }, [sessionId]);
+  const print = async () => {
+    if (!data) return;
+    setBusy(true);
+    try {
+      await post(`/cash/sessions/${sessionId}/z/print`);
+      setMsg({ kind: "ok", text: "Rapport imprimé." });
+    } catch (e) {
+      // Pas d'imprimante de tickets configurée : impression par la boîte de dialogue de Windows.
+      if (e instanceof Error && /imprimante configurée/i.test(e.message)) {
+        const r = await printViaDialog(data.text);
+        setMsg({ kind: r.ok ? "ok" : "error", text: r.message });
+      } else setMsg({ kind: "error", text: describeError(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const title = data ? (data.report.kind === "Z" ? `Rapport Z n° ${String(data.report.number ?? 0).padStart(4, "0")}` : "Rapport X (en cours de journée)") : "Rapport";
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" style={{ width: "min(560px, 100%)" }} onClick={(e) => e.stopPropagation()}>
+        <div className="row" style={{ marginBottom: 10 }}>
+          <h2 className="grow" style={{ margin: 0 }}>{title}</h2>
+          <button className="ghost icon" onClick={onClose} aria-label="Fermer"><Icon name="close" size={20} /></button>
+        </div>
+        {msg && <div className={`alert ${msg.kind}`} style={{ marginBottom: 10 }}>{msg.text}</div>}
+        {data ? <div className="receipt zreport">{data.text}</div> : !msg && <p className="muted">Chargement…</p>}
+        <div className="row" style={{ marginTop: 12 }}>
+          <button onClick={onClose}>Fermer</button>
+          <button className="primary big grow" disabled={!data || busy} onClick={() => void print()}>
+            <Icon name="printer" size={20} /> {busy ? "Impression…" : "Imprimer"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
