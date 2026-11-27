@@ -939,3 +939,40 @@ label.btn-like.big-like { min-height: calc(var(--control-h) + 16px); font-size: 
 .catx-catname .dot { width: 10px; height: 10px; border-radius: 50%; }
 @media (max-width: 1180px) { .catx.with-panel { grid-template-columns: minmax(0, 1fr) 380px; } .catx-row { grid-template-columns: 48px minmax(0, 1fr) 110px; } .catx-stock { display: none; } }
 .catx.with-panel .catx-top button.big, .catx.with-panel .catx-top label.big-like { min-height: var(--control-h); font-size: 1em; padding: 0 12px; } .catx.with-panel .catx-search { flex-basis: 220px; }
+
+/* ---- Stock ----------------------------------------------------------------- */
+.stockx-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(200px, 1.2fr); gap: 10px; }
+button.stockx-kpi-btn { flex-direction: column; align-items: flex-start; justify-content: center; min-height: 0; text-align: start; font-weight: 400; }
+.stockx-kpi-btn.danger { background: var(--danger-bg); border-color: transparent; }
+.stockx-kpi-btn.danger strong { color: var(--danger); }
+.stockx-kpi-btn.warn { background: var(--warn-bg); border-color: transparent; }
+.stockx-kpi-btn.warn strong { color: var(--warn); }
+.stockx-quick { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 76px; padding: 10px 16px; text-align: start; }
+.stockx-quick span { font-weight: 600; font-size: 1.05em; }
+.stockx-quick .sub { font-weight: 400; font-size: 0.82em; opacity: 0.85; }
+.stockx-row { grid-template-columns: minmax(0, 1fr) 110px 120px 130px; padding-inline-start: 12px; }
+.stockx-gauge { height: 8px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+.stockx-gauge span { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
+.stockx-gauge span.low { background: var(--warn); }
+.stockx-gauge span.out { background: var(--danger); }
+.stockx-qty { text-align: end; font-family: var(--font-display); font-weight: 600; font-size: 1.1em; font-variant-numeric: tabular-nums; }
+.stockx-qty.low { color: var(--warn); }
+.stockx-qty.out { color: var(--danger); }
+.stockx-add { min-height: 44px; padding: 0 12px; font-weight: 500; border-radius: 999px; justify-self: end; }
+.stockx-now { display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: var(--radius); background: var(--bg); border: 1px solid var(--hairline); }
+.stockx-now strong { font-family: var(--font-display); font-size: 2em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stockx-now strong.low { color: var(--warn); }
+.stockx-now strong.out { color: var(--danger); }
+.stockx-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stockx-action { flex-direction: column; align-items: flex-start; gap: 2px; min-height: 84px; padding: 12px; text-align: start; border-radius: calc(var(--radius) + 2px); }
+.stockx-action .t { font-weight: 600; margin-top: 4px; }
+.stockx-action .s { font-size: 0.8em; color: var(--muted); font-weight: 400; }
+.stockx-action.active { background: var(--text); color: var(--surface); border-color: transparent; }
+.stockx-action.active .s { color: color-mix(in srgb, var(--surface) 75%, transparent); }
+.stockx-form { padding: 12px; border-radius: var(--radius); border: 1px solid var(--hairline); background: var(--surface); }
+.stockx-form .pay-display { text-align: center; padding: 8px; }
+.stockx-preview { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; justify-content: center; padding: 8px; border-radius: var(--radius); background: var(--bg); font-variant-numeric: tabular-nums; }
+.stockx-preview.pos strong { color: var(--ok); }
+.stockx-preview.neg strong { color: var(--danger); }
+.stockx-quickitem { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 12px; border-radius: var(--radius); background: var(--primary-soft); }
+@media (max-width: 1180px) { .stockx-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .stockx-quick { grid-column: 1 / -1; } .stockx-row { grid-template-columns: minmax(0, 1fr) 110px 120px; } .stockx-gauge { display: none; } }

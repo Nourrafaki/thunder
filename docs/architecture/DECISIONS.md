@@ -275,3 +275,12 @@ sur place), produit/service, prix TTC en grand, TVA marocaine en un toucher (0/7
 calculée, codes-barres en étiquettes (scanner + Entrée), référence, unité, seuil d alerte, favori, archivage.
 Fenêtre Catégories : créer, renommer, choisir la couleur. Une seule règle de couleur de catégorie
 (`src/categoryColors.ts`) pour la vente et le catalogue, palette sans violet. Import CSV avec aperçu conservé.
+
+## D24 — Stock tactile (2026-11-27)
+
+Chiffres clés (suivis, rupture, stock bas) cliquables, recherche, filtres (Tous, Stock bas, Rupture, En stock) et
+catégories ; quantités en grand avec jauge par rapport au seuil ; « + Réception » sur chaque ligne. Panneau article :
+stock actuel, quatre actions (Réception +, Perte −, Inventaire = quantité comptée avec écart calculé, Correction ±),
+quantité au pavé, motifs en un toucher, aperçu « avant → après », historique en clair (Vente, Réception, Perte...).
+« Inventaire rapide » : scanner ou nom, quantité comptée, Entrée ; l écart est enregistré comme mouvement
+« inventaire », un compte juste n enregistre rien. Toujours des mouvements tracés par le moteur.
