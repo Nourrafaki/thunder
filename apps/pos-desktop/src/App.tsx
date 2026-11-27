@@ -195,6 +195,9 @@ export function App() {
       <div className="shell no-status with-rail">
         {/* Rail de navigation vertical : tous les écrans visibles, grands onglets tactiles empilés. */}
         <nav className="posnav rail" aria-label="Écrans">
+          <div className="rail-brand" title={brandName}>
+            {theme.brand.logoDataUrl ? <img src={theme.brand.logoDataUrl} alt={brandName} /> : <span className="mark">{brandName.slice(0, 1).toUpperCase()}</span>}
+          </div>
           {visibleNav.map((n) => (
             <button
               key={n.key}
@@ -207,10 +210,10 @@ export function App() {
               <span>{t(n.label)}</span>
             </button>
           ))}
+          <RailClock />
         </nav>
         <header className="topbar">
           <div className="brand">
-            {theme.brand.logoDataUrl ? <img src={theme.brand.logoDataUrl} alt={brandName} /> : <span className="mark">{brandName.slice(0, 1).toUpperCase()}</span>}
             <span className="name">{brandName}</span>
           </div>
           <span className="grow" />
@@ -328,5 +331,21 @@ export function App() {
       {body}
       {splash && <Splash ready={installation !== null || serviceError !== null} onDone={endSplash} />}
     </I18nContext.Provider>
+  );
+}
+
+/** Pied du rail : l'heure (utile en caisse) et le rappel que le poste fonctionne sans Internet. */
+function RailClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 15_000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="rail-foot" title="Le poste fonctionne même sans Internet">
+      <span className="rail-time">{now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
+      <span className="rail-date">{now.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })}</span>
+      <span className="rail-status"><Icon name="shield" size={14} /> Hors ligne OK</span>
+    </div>
   );
 }

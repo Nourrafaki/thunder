@@ -661,3 +661,16 @@ h1, .paysc-big, .ototal-grand, .rcsc-change strong, .pay-display, .rcsc-main h1,
 }
 @media (max-height: 640px) { .shell .rail button { min-height: 58px; gap: 3px; } .shell .rail { gap: 4px; padding: 6px; } }
 .shell.with-rail .brand .name { display: inline; }
+
+/* Rail rempli : logo en tête, onglets qui occupent la hauteur (sans excès), horloge en pied. */
+.shell .rail { gap: 4px; }
+.shell .rail button { flex: 1 1 0; max-height: 96px; }
+.rail-brand { display: grid; place-items: center; padding: 6px 0 10px; margin-bottom: 4px; border-bottom: 1px solid var(--hairline); }
+.rail-brand img { max-width: 64px; max-height: 48px; object-fit: contain; }
+.rail-brand .mark { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--text); color: var(--surface); font-weight: 700; font-size: 1.3em; font-family: var(--font-display); }
+.rail-foot { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--hairline); display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.rail-time { font-family: var(--font-display); font-size: 1.35em; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.rail-date { font-size: 0.78em; color: var(--muted); }
+.rail-status { display: inline-flex; align-items: center; gap: 3px; margin-top: 6px; font-size: 0.72em; color: var(--ok); }
+@media (max-height: 640px) { .rail-brand { padding: 2px 0 6px; } .rail-brand .mark { width: 40px; height: 40px; } .rail-status, .rail-date { display: none; } }
+.rail-foot { margin-top: auto; } .shell .rail button { max-height: 104px; }
