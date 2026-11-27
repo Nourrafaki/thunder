@@ -88,7 +88,7 @@ export function ThemeEditor({ ctx }: { ctx: AppContextValue }) {
   const applyPreset = (key: PresetKey) => {
     const p = THEME_PRESETS[key];
     const presetNames = new Set<string>(["Thème", ...Object.values(THEME_PRESETS).map((x) => x.name)]);
-    setBody({ ...p, name: presetNames.has(body.name) ? p.name : body.name, brand: body.brand, defaultMode: body.defaultMode, colors: { ...p.colors, darkBackground: body.colors.darkBackground ?? null } });
+    setBody({ ...p, name: presetNames.has(body.name) ? p.name : body.name, brand: body.brand, defaultMode: body.defaultMode, colors: { ...p.colors, darkBackground: body.colors.darkBackground ?? null }, layout: { ...p.layout, saleMode: body.layout.saleMode ?? "tiles" } });
     setMsg(null);
   };
 
