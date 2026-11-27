@@ -634,3 +634,30 @@ h1, .paysc-big, .ototal-grand, .rcsc-change strong, .pay-display, .rcsc-main h1,
 }
 @media (max-width: 1280px) { .brand .name { display: none; } .topbar .posnav button { min-width: 72px; padding: 6px 6px; } }
 @media (max-width: 1100px) { .indicators .pill:not(.danger) { font-size: 0; gap: 0; padding: 0 12px; } .indicators .pill:not(.danger) svg, .indicators .pill .pill-dot { font-size: 1rem; } }
+
+/* ---- Rail de navigation vertical (remplace la barre horizontale) --------- */
+.shell.with-rail { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.shell.with-rail > .rail { grid-column: 1; grid-row: 1 / span 2; }
+.shell.with-rail > .topbar, .shell.with-rail > main { grid-column: 2; }
+.shell.with-rail > .topbar { min-height: 60px; }
+.shell .rail {
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 96px; padding: 10px 8px;
+  border-radius: 0; overflow-y: auto; background: var(--surface); border-inline-end: 1px solid var(--hairline);
+}
+.shell .rail button {
+  flex-direction: column; gap: 5px; width: 100%; min-width: 0; min-height: 70px; padding: 8px 4px;
+  border: 0; border-radius: calc(var(--radius) + 2px); background: transparent; color: var(--muted);
+  font-size: 0.8em; font-weight: 500; line-height: 1.1; white-space: normal; text-align: center;
+}
+.shell .rail button.active { background: var(--text); color: var(--surface); font-weight: 600; }
+.shell .rail button:active:not(:disabled) { transform: scale(.96); }
+@media (hover: hover) and (pointer: fine) {
+  .shell .rail button:hover:not(:disabled):not(.active) { background: color-mix(in srgb, var(--surface) 90%, var(--text)); color: var(--text); }
+  .shell .rail button.active:hover:not(:disabled) { background: var(--text); }
+}
+@media (hover: none) {
+  .shell .rail button:hover:not(:disabled) { background: transparent; }
+  .shell .rail button.active:hover:not(:disabled) { background: var(--text); }
+}
+@media (max-height: 640px) { .shell .rail button { min-height: 58px; gap: 3px; } .shell .rail { gap: 4px; padding: 6px; } }
+.shell.with-rail .brand .name { display: inline; }

@@ -192,27 +192,27 @@ export function App() {
     const initials = ctx.actor.displayName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
     const roles = ctx.actor.roleCodes.map((r) => ROLE_LABELS[r] ?? r).join(", ");
     body = (
-      <div className="shell no-status">
+      <div className="shell no-status with-rail">
+        {/* Rail de navigation vertical : tous les écrans visibles, grands onglets tactiles empilés. */}
+        <nav className="posnav rail" aria-label="Écrans">
+          {visibleNav.map((n) => (
+            <button
+              key={n.key}
+              className={screen === n.key ? "active" : ""}
+              aria-current={screen === n.key ? "page" : undefined}
+              onClick={() => setScreen(n.key)}
+              title={n.hint}
+            >
+              <Icon name={n.icon} size={22} strokeWidth={screen === n.key ? 2 : 1.75} />
+              <span>{t(n.label)}</span>
+            </button>
+          ))}
+        </nav>
         <header className="topbar">
           <div className="brand">
             {theme.brand.logoDataUrl ? <img src={theme.brand.logoDataUrl} alt={brandName} /> : <span className="mark">{brandName.slice(0, 1).toUpperCase()}</span>}
             <span className="name">{brandName}</span>
           </div>
-          {/* Navigation de caisse : tous les écrans visibles d'un coup d'œil, grands onglets tactiles. */}
-          <nav className="posnav" aria-label="Écrans">
-            {visibleNav.map((n) => (
-              <button
-                key={n.key}
-                className={screen === n.key ? "active" : ""}
-                aria-current={screen === n.key ? "page" : undefined}
-                onClick={() => setScreen(n.key)}
-                title={n.hint}
-              >
-                <Icon name={n.icon} size={22} strokeWidth={screen === n.key ? 2 : 1.75} />
-                <span>{t(n.label)}</span>
-              </button>
-            ))}
-          </nav>
           <span className="grow" />
           <div className="indicators">
             {pendingTheme && <span className="pill brand">Nouveau thème après la vente</span>}
