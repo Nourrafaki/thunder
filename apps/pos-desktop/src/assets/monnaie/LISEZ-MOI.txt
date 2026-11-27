@@ -1,0 +1,8 @@
+Photos des billets et pièces affichés à l écran de paiement.
+
+Noms des fichiers (.jpg, .png ou .webp) :
+  billet-20  billet-50  billet-100  billet-200
+  piece-0.5  piece-1  piece-2  piece-5  piece-10
+
+Photo du billet à plat, recadrée au bord ; pièce recadrée en carré, centrée.
+Sans photo, le billet ou la pièce est dessiné.

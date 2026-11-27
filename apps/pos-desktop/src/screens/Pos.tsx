@@ -1146,9 +1146,15 @@ function PaymentScreen({ ctx, totalMinor, cart, onBack, onDone }: { ctx: AppCont
           {currencyHasBills(ctx.currency) && (
             <div className="paysc-bills">
               {[2000, 5000, 10000, 20000].map((v) => (
-                <button key={v} className={`bill bill-${v / 100}`} onClick={() => press(`+${v / 100}`)} aria-label={`Billet de ${v / 100}`}>
-                  <span className="bill-value">{v / 100}</span>
-                  <span className="bill-cur">{ctx.currency === "MAD" ? "DIRHAMS" : ctx.currency}</span>
+                <button key={v} className={`bill bill-${v / 100}${moneyPhoto("billet", v / 100) ? " photo" : ""}`} onClick={() => press(`+${v / 100}`)} aria-label={`Billet de ${v / 100}`}>
+                  {moneyPhoto("billet", v / 100) ? (
+                    <img src={moneyPhoto("billet", v / 100)} alt="" draggable={false} />
+                  ) : (
+                    <>
+                      <span className="bill-value">{v / 100}</span>
+                      <span className="bill-cur">{ctx.currency === "MAD" ? "DIRHAMS" : ctx.currency}</span>
+                    </>
+                  )}
                 </button>
               ))}
             </div>
@@ -1157,10 +1163,14 @@ function PaymentScreen({ ctx, totalMinor, cart, onBack, onDone }: { ctx: AppCont
             <div className="paysc-coins">
               {coinsFor(ctx.currency).map((c) => (
                 <button key={c.value} className={`coin coin-${c.metal}`} style={{ "--coin": `${c.size}px` } as React.CSSProperties} onClick={() => press(`+${c.value}`)} aria-label={`Pièce de ${c.label}`}>
-                  <span className="coin-face">
-                    <span className="coin-value">{c.label}</span>
-                    <span className="coin-unit">{c.unit}</span>
-                  </span>
+                  {moneyPhoto("piece", c.value) ? (
+                    <img className="coin-photo" src={moneyPhoto("piece", c.value)} alt="" draggable={false} />
+                  ) : (
+                    <span className="coin-face">
+                      <span className="coin-value">{c.label}</span>
+                      <span className="coin-unit">{c.unit}</span>
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -1454,6 +1464,20 @@ function PriceCheck({ currency, promos, onClose, onAdd }: { currency: string; pr
       </div>
     </div>
   );
+}
+
+/**
+ * Photos des billets et pièces : déposer les fichiers dans src/assets/monnaie, nommés billet-20, billet-50,
+ * billet-100, billet-200, piece-0.5, piece-1, piece-2, piece-5, piece-10 (.jpg, .png ou .webp).
+ * Sans photo, le billet ou la pièce est dessiné.
+ */
+const MONEY_PHOTOS = import.meta.glob<string>("../assets/monnaie/*.{jpg,jpeg,png,webp}", { eager: true, query: "?url", import: "default" });
+function moneyPhoto(kind: "billet" | "piece", value: number): string | undefined {
+  const name = `${kind}-${value}`;
+  for (const [path, url] of Object.entries(MONEY_PHOTOS)) {
+    if (path.slice(path.lastIndexOf("/") + 1).replace(/\.[a-z]+$/i, "") === name) return url;
+  }
+  return undefined;
 }
 
 /** Pièces proposées à l'écran de paiement : dessinées (métal, bimétal), taille proportionnelle à la vraie pièce. */

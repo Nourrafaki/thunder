@@ -1191,3 +1191,8 @@ button.stockx-kpi-btn { flex-direction: column; align-items: flex-start; justify
 .coin-gold .coin-face { background: radial-gradient(circle at 35% 30%, #fbe7a1, #d9a93c 60%, #b88a2e); }
 .coin-bi-gold { background: radial-gradient(circle at 32% 28%, #ffffff, #cfd3d9 40%, #959ca6 78%, #757c86); }
 .coin-bi-silver { background: radial-gradient(circle at 32% 28%, #fff4c2, #ddb04a 40%, #b4842a 78%, #8a6119); }
+/* Photos de billets / pièces (src/assets/monnaie) */
+.bill.photo { padding: 0; background: #000; box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); }
+.bill.photo::after { display: none; }
+.bill.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.coin-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
