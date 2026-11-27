@@ -239,3 +239,12 @@ de fond `neutral: "brand"` : fonds, panneaux et bordures calculés à partir de 
 couleur dans du blanc ; en sombre, gris très foncés légèrement teintés), textes quasi noirs. Choisir une couleur à
 l étape 3 teinte la page automatiquement, sauf si « Fond blanc » a été choisi ; le modèle Salon est teinté. Testé :
 les 10 couleurs proposées restent lisibles en clair et en sombre.
+
+## D22 — Écran Caisse tactile (2026-11-27)
+
+État du tiroir en tête (ouverte depuis, espèces attendues en grand sauf clôture à l aveugle, ventes, encaissé par
+moyen), quatre grandes actions (entrée, sortie, ouvrir le tiroir, clôturer), montants au pavé et motifs en un toucher,
+clôture guidée : comptage billet par billet et pièce par pièce (MAD : 200/100/50/20, 10/5/2/1/0,50/0,20/0,10 ; EUR et
+générique prévus) ou total direct, résultat attendu / compté / écart avant confirmation, explication demandée si
+écart. Ouverture au pavé avec reprise du montant compté à la dernière clôture. Mouvements et clôtures en listes.
+Le moteur reste l autorité (droits, attendu, écart).
