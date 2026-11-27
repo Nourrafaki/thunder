@@ -1,85 +1,179 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { describeError, get, post, type ImportPreview, type ProductView } from "../api.ts";
 import { money, parseMoney, qty as fmtQty } from "../format.ts";
-import { useT } from "../i18n.ts";
 import { Icon } from "../icons.tsx";
 import type { AppContextValue } from "../App.tsx";
+import { CATEGORY_PALETTE, categoryColor } from "../categoryColors.ts";
+
+/*
+ * Catalogue, pensé pour l'écran tactile : recherche instantanée, filtres en un toucher, liste lisible,
+ * fiche article en panneau latéral (TVA en un toucher, marge calculée, codes-barres en étiquettes),
+ * catégories avec leur couleur (celle des tuiles à l'écran de vente), import CSV avec aperçu.
+ * Le moteur reste l'autorité (droits, validation, versions).
+ */
+
+interface Category {
+  id: string;
+  name: string;
+  color: string | null;
+  productCount: number;
+}
 
 interface Form {
   id?: string;
+  version?: number;
   name: string;
   nameAr: string;
+  sku: string;
   price: string;
   cost: string;
-  taxRate: string;
-  barcodes: string;
-  categoryId: string;
+  taxBp: number;
+  barcodes: string[];
+  categoryId: string | null;
   isFavorite: boolean;
+  isActive: boolean;
   threshold: string;
+  unit: string;
   kind: "product" | "service";
-  version?: number;
 }
 
-const empty: Form = { name: "", nameAr: "", price: "", cost: "", taxRate: "0", barcodes: "", categoryId: "", isFavorite: false, threshold: "", kind: "product" };
+type Filter = "all" | "fav" | "low" | "out" | "archived";
+
+/** Taux de TVA au Maroc (points de base). */
+const VAT_RATES = [0, 700, 1000, 1400, 2000];
+const UNITS: [string, string][] = [["pc", "Pièce"], ["kg", "Kilo"], ["l", "Litre"], ["m", "Mètre"], ["h", "Heure"]];
+const CATEGORY_COLORS = CATEGORY_PALETTE;
+
+const emptyForm = (categoryId: string | null): Form => ({
+  name: "", nameAr: "", sku: "", price: "", cost: "", taxBp: 2000, barcodes: [], categoryId, isFavorite: false, isActive: true, threshold: "", unit: "pc", kind: "product"
+});
+
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+function stockState(p: ProductView): "out" | "low" | null {
+  if (!p.trackStock || p.stockMilli === null) return null;
+  if (p.stockMilli <= 0) return "out";
+  if (p.stockThresholdMilli !== null && p.stockMilli <= p.stockThresholdMilli) return "low";
+  return null;
+}
 
 export function Catalog({ ctx }: { ctx: AppContextValue }) {
-  const { t } = useT();
   const [products, setProducts] = useState<ProductView[]>([]);
-  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [cat, setCat] = useState<string | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ rows: unknown[]; result: ImportPreview } | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
+  const [showCats, setShowCats] = useState(false);
+  const [limit, setLimit] = useState(150);
   const canEdit = ctx.can("catalog.edit");
+  const cur = ctx.currency;
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
-      setProducts(q.trim() ? (await get<{ products: ProductView[] }>(`/catalog/search?q=${encodeURIComponent(q)}&limit=200`)).products : await get<ProductView[]>("/catalog/products?limit=500"));
-      setCategories(await get("/catalog/categories"));
+      const [p, c] = await Promise.all([get<ProductView[]>("/catalog/products?limit=5000&inactive=1"), get<Category[]>("/catalog/categories")]);
+      setProducts(p);
+      setCategories(c);
     } catch (e) {
       setError(describeError(e));
     }
-  };
+  }, []);
   useEffect(() => {
     void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
+  }, [load]);
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(id);
+  }, [toast]);
+  useEffect(() => setLimit(150), [q, filter, cat]);
 
-  const edit = (p: ProductView) =>
-    setForm({ id: p.id, name: p.name, nameAr: p.nameAr ?? "", price: (p.priceMinor / 100).toFixed(2), cost: p.costMinor !== null ? (p.costMinor / 100).toFixed(2) : "", taxRate: String(p.taxRateBp / 100), barcodes: p.barcodes.join(", "), categoryId: p.categoryId ?? "", isFavorite: p.isFavorite, threshold: p.stockThresholdMilli !== null ? String(p.stockThresholdMilli / 1000) : "", kind: p.kind, version: p.version });
+  const catColor = useMemo(() => new Map(categories.map((c) => [c.id, categoryColor(c)])), [categories]);
 
-  const save = async () => {
-    if (!form) return;
-    const priceMinor = parseMoney(form.price);
-    if (priceMinor === null) return setError("Prix invalide.");
+  const counts = useMemo(() => {
+    const active = products.filter((p) => p.isActive);
+    return {
+      all: active.length,
+      fav: active.filter((p) => p.isFavorite).length,
+      low: active.filter((p) => stockState(p) === "low").length,
+      out: active.filter((p) => stockState(p) === "out").length,
+      archived: products.length - active.length
+    };
+  }, [products]);
+
+  const shown = useMemo(() => {
+    const terms = norm(q.trim()).split(/\s+/).filter(Boolean);
+    return products.filter((p) => {
+      if (filter === "archived" ? p.isActive : !p.isActive) return false;
+      if (filter === "fav" && !p.isFavorite) return false;
+      if (filter === "low" && stockState(p) !== "low") return false;
+      if (filter === "out" && stockState(p) !== "out") return false;
+      if (cat && p.categoryId !== cat) return false;
+      if (terms.length) {
+        const hay = norm(`${p.name} ${p.nameAr ?? ""} ${p.sku ?? ""} ${p.barcodes.join(" ")}`);
+        if (!terms.every((t) => hay.includes(t))) return false;
+      }
+      return true;
+    });
+  }, [products, q, filter, cat]);
+
+  const save = async (f: Form) => {
+    const priceMinor = parseMoney(f.price);
+    if (!f.name.trim()) return setError("Le nom de l'article est obligatoire.");
+    if (priceMinor === null) return setError("Prix de vente invalide.");
+    const costMinor = f.cost.trim() ? parseMoney(f.cost) : null;
+    if (f.cost.trim() && costMinor === null) return setError("Prix d'achat invalide.");
     try {
       await post("/catalog/products", {
-        id: form.id,
-        name: form.name,
-        nameAr: form.nameAr || undefined,
+        ...(f.id ? { id: f.id, expectedVersion: f.version } : {}),
+        name: f.name.trim(),
+        ...(f.nameAr.trim() ? { nameAr: f.nameAr.trim() } : {}),
+        ...(f.sku.trim() ? { sku: f.sku.trim() } : {}),
         priceMinor,
-        costMinor: form.cost ? parseMoney(form.cost) : null,
-        taxRateBp: Math.round(Number(form.taxRate.replace(",", ".")) * 100),
-        barcodes: form.barcodes.split(",").map((b) => b.trim()).filter(Boolean),
-        categoryId: form.categoryId || null,
-        isFavorite: form.isFavorite,
-        stockThresholdMilli: form.threshold ? Math.round(Number(form.threshold.replace(",", ".")) * 1000) : null,
-        kind: form.kind,
-        trackStock: form.kind === "product",
-        expectedVersion: form.version
+        costMinor,
+        taxRateBp: f.taxBp,
+        barcodes: f.barcodes,
+        categoryId: f.categoryId,
+        isFavorite: f.isFavorite,
+        isActive: f.isActive,
+        unit: f.unit,
+        stockThresholdMilli: f.threshold.trim() ? Math.round(Number(f.threshold.replace(",", ".")) * 1000) : null,
+        kind: f.kind,
+        trackStock: f.kind === "product"
       });
       setForm(null);
       setError(null);
+      setToast(f.id ? "Article enregistré." : "Article créé.");
       await load();
     } catch (e) {
       setError(describeError(e));
     }
   };
 
+  /** Étoile « Favori » en un toucher, depuis la liste. */
+  const toggleFav = async (p: ProductView) => {
+    if (!canEdit) return;
+    try {
+      await post("/catalog/products", { id: p.id, expectedVersion: p.version, name: p.name, priceMinor: p.priceMinor, costMinor: p.costMinor, taxRateBp: p.taxRateBp, barcodes: p.barcodes, categoryId: p.categoryId, unit: p.unit, kind: p.kind, trackStock: p.trackStock, stockThresholdMilli: p.stockThresholdMilli, isActive: p.isActive, ...(p.nameAr ? { nameAr: p.nameAr } : {}), ...(p.sku ? { sku: p.sku } : {}), isFavorite: !p.isFavorite });
+      await load();
+    } catch (e) {
+      setError(describeError(e));
+    }
+  };
+
+  const open = (p: ProductView) =>
+    setForm({
+      id: p.id, version: p.version, name: p.name, nameAr: p.nameAr ?? "", sku: p.sku ?? "",
+      price: (p.priceMinor / 100).toFixed(2), cost: p.costMinor !== null ? (p.costMinor / 100).toFixed(2) : "",
+      taxBp: p.taxRateBp, barcodes: [...p.barcodes], categoryId: p.categoryId, isFavorite: p.isFavorite, isActive: p.isActive,
+      threshold: p.stockThresholdMilli !== null ? String(p.stockThresholdMilli / 1000) : "", unit: p.unit, kind: p.kind
+    });
+
   const onFile = async (file: File) => {
-    const text = await file.text();
-    const rows = parseCsv(text);
+    const rows = parseCsv(await file.text());
     try {
       setPreview({ rows, result: await post<ImportPreview>("/catalog/import/preview", { rows }) });
       setError(null);
@@ -92,7 +186,7 @@ export function Catalog({ ctx }: { ctx: AppContextValue }) {
     if (!preview) return;
     try {
       const r = await post<{ imported: number; skipped: number }>("/catalog/import/commit", { rows: preview.rows });
-      setInfo(`${r.imported} article(s) importé(s), ${r.skipped} ignoré(s).`);
+      setToast(`${r.imported} article(s) importé(s), ${r.skipped} ignoré(s).`);
       setPreview(null);
       await load();
     } catch (e) {
@@ -100,86 +194,374 @@ export function Catalog({ ctx }: { ctx: AppContextValue }) {
     }
   };
 
-  const cur = ctx.currency;
+  const filters: [Filter, string, number][] = [
+    ["all", "Tous", counts.all],
+    ["fav", "Favoris", counts.fav],
+    ["low", "Stock bas", counts.low],
+    ["out", "Rupture", counts.out],
+    ["archived", "Archivés", counts.archived]
+  ];
+
   return (
-    <div className="screen two" style={{ height: "100%" }}>
-      <div className="stack">
-        <div className="row">
-          <input placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} />
-          {canEdit && <button className="primary" onClick={() => setForm({ ...empty })}>+ {t("product")}</button>}
+    <div className={`screen catx${form ? " with-panel" : ""}`}>
+      <div className="catx-main">
+        {toast && <div className="toast ok catx-toast" onClick={() => setToast(null)}>{toast}</div>}
+        <div className="catx-top">
+          <div className="catx-search">
+            <Icon name="search" size={20} />
+            <input placeholder="Rechercher par nom, référence ou code-barres" value={q} onChange={(e) => setQ(e.target.value)} />
+            {q && <button className="ghost icon" onClick={() => setQ("")} aria-label="Effacer la recherche"><Icon name="close" size={18} /></button>}
+          </div>
+          {canEdit && (
+            <button className="primary big" onClick={() => setForm(emptyForm(cat))}>
+              + Nouvel article
+            </button>
+          )}
+          {canEdit && <button className="big" onClick={() => setShowCats(true)}>Catégories</button>}
           {ctx.can("catalog.import") && (
-            <label className="row" style={{ margin: 0 }}>
-              <span className="badge">{t("import")}</span>
-              <input type="file" accept=".csv,.txt" style={{ display: "none" }} onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])} />
+            <label className="btn-like big-like">
+              Importer
+              <input type="file" accept=".csv,.txt" hidden onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])} />
             </label>
           )}
         </div>
-        {error && <div className="alert error">{error}</div>}
-        {info && <div className="alert ok">{info}</div>}
-        <div className="card" style={{ overflow: "auto" }}>
-          <table>
-            <thead><tr><th>{t("product")}</th><th>{t("category")}</th><th className="num">{t("price")}</th><th className="num">{t("tax")}</th><th className="num">{t("level")}</th><th>Codes</th></tr></thead>
-            <tbody>
-              {products.map((p) => (
-                <tr key={p.id} onClick={() => canEdit && edit(p)} style={{ cursor: canEdit ? "pointer" : "default", opacity: p.isActive ? 1 : 0.5 }}>
-                  <td>{p.isFavorite ? <span className="fav-mark" title="Favori"><Icon name="star" size={14} /></span> : null}{p.name}{p.kind === "service" ? <span className="badge" style={{ marginInlineStart: 6 }}>service</span> : null}</td>
-                  <td>{p.categoryName ?? ""}</td><td className="num">{money(p.priceMinor, cur)}</td><td className="num">{p.taxRateBp / 100}</td>
-                  <td className="num">{p.stockMilli !== null ? fmtQty(p.stockMilli) : "—"}</td><td className="muted">{p.barcodes.join(", ")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+
+        <div className="catx-filters">
+          {filters.map(([k, l, n]) => (
+            <button key={k} className={`${filter === k ? "active" : ""}${(k === "low" || k === "out") && n > 0 ? ` warn-${k}` : ""}`} onClick={() => setFilter(k)}>
+              {l} <span className="count">{n}</span>
+            </button>
+          ))}
+        </div>
+        <div className="opos-cats catx-cats">
+          <button className={cat === null ? "active" : ""} onClick={() => setCat(null)}>Toutes catégories</button>
+          {categories.map((c) => (
+            <button key={c.id} className={cat === c.id ? "active" : ""} onClick={() => setCat(cat === c.id ? null : c.id)} style={{ "--cat": catColor.get(c.id) } as React.CSSProperties}>
+              <span className="dot" />
+              {c.name} <span className="muted small">{c.productCount}</span>
+            </button>
+          ))}
+        </div>
+
+        {error && <div className="alert error" onClick={() => setError(null)}>{error}</div>}
+
+        <div className="catx-list card">
+          <div className="catx-head muted small">
+            <span>{shown.length} article(s)</span>
+          </div>
+          {shown.slice(0, limit).map((p) => {
+            const st = stockState(p);
+            return (
+              <div key={p.id} className={`catx-row${form?.id === p.id ? " selected" : ""}${p.isActive ? "" : " archived"}`} style={{ "--cat": (p.categoryId && catColor.get(p.categoryId)) || "var(--hairline-strong)" } as React.CSSProperties}>
+                <button className={`catx-fav${p.isFavorite ? " on" : ""}`} onClick={() => void toggleFav(p)} disabled={!canEdit} aria-label={p.isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"} aria-pressed={p.isFavorite}>
+                  <Icon name="star" size={20} strokeWidth={p.isFavorite ? 2.2 : 1.6} />
+                </button>
+                <button className="catx-body" onClick={() => canEdit && open(p)} disabled={!canEdit}>
+                  <span className="catx-name">
+                    {p.name}
+                    {p.kind === "service" && <span className="badge plain">service</span>}
+                  </span>
+                  <span className="catx-meta">
+                    <span className="catx-catdot" />
+                    {p.categoryName ?? "Sans catégorie"}
+                    {p.barcodes[0] && <span> · {p.barcodes[0]}{p.barcodes.length > 1 ? ` +${p.barcodes.length - 1}` : ""}</span>}
+                    {p.taxRateBp > 0 && <span> · TVA {p.taxRateBp / 100} %</span>}
+                  </span>
+                </button>
+                <span className="catx-stock">
+                  {p.trackStock && p.stockMilli !== null ? (
+                    <span className={`badge ${st === "out" ? "danger" : st === "low" ? "warn" : "plain"}`}>{st === "out" ? "Rupture" : `${fmtQty(p.stockMilli)} ${p.unit}`}</span>
+                  ) : null}
+                </span>
+                <span className="catx-price">{money(p.priceMinor, cur)}</span>
+              </div>
+            );
+          })}
+          {shown.length > limit && (
+            <button className="ptiles-more" onClick={() => setLimit((l) => l + 150)}>Afficher plus ({shown.length - limit} autres)</button>
+          )}
+          {shown.length === 0 && <p className="muted" style={{ padding: 16, margin: 0 }}>Aucun article ne correspond.</p>}
         </div>
       </div>
-      <div className="stack">
-        {form && (
-          <div className="card">
-            <h3>{form.id ? "Modifier" : "Créer"} — {t("product")}</h3>
-            <div className="field"><label>Nom</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-            <div className="field"><label>Nom (arabe)</label><input dir="rtl" value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} /></div>
-            <div className="two">
-              <div className="field"><label>{t("price")}</label><input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></div>
-              <div className="field"><label>{t("tax")}</label><input inputMode="decimal" value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: e.target.value })} /></div>
-              {ctx.can("catalog.view_cost") && <div className="field"><label>Coût</label><input inputMode="decimal" value={form.cost} onChange={(e) => setForm({ ...form, cost: e.target.value })} /></div>}
-              <div className="field"><label>{t("threshold")}</label><input inputMode="decimal" value={form.threshold} onChange={(e) => setForm({ ...form, threshold: e.target.value })} /></div>
-              <div className="field">
-                <label>{t("category")}</label>
-                <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
-                  <option value="">—</option>
-                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </div>
-              <div className="field">
-                <label>Type</label>
-                <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as Form["kind"] })}><option value="product">Produit (stock)</option><option value="service">Service (sans stock)</option></select>
-              </div>
+
+      {form && (
+        <ProductPanel
+          key={form.id ?? "new"}
+          initial={form}
+          categories={categories}
+          catColor={catColor}
+          cur={cur}
+          canSeeCost={ctx.can("catalog.view_cost")}
+          onCancel={() => setForm(null)}
+          onSave={save}
+          onNewCategory={async (name) => {
+            const r = await post<{ id: string }>("/catalog/categories", { name, color: CATEGORY_COLORS[categories.length % CATEGORY_COLORS.length] });
+            await load();
+            return r.id;
+          }}
+        />
+      )}
+
+      {showCats && <CategoriesDialog categories={categories} catColor={catColor} onClose={() => setShowCats(false)} onChanged={load} />}
+
+      {preview && (
+        <div className="modal-backdrop" onClick={() => setPreview(null)}>
+          <div className="modal" style={{ width: "min(900px, 100%)" }} onClick={(e) => e.stopPropagation()}>
+            <h2>Importer des articles</h2>
+            <div className="cashx-result" style={{ marginBottom: 12 }}>
+              <div className="ok"><span>À importer</span><strong>{preview.result.toImport}</strong></div>
+              <div><span>Déjà présents (ignorés)</span><strong>{preview.result.toSkip}</strong></div>
+              <div className={preview.result.errors.length ? "warn" : ""}><span>Erreurs</span><strong>{preview.result.errors.length}</strong></div>
             </div>
-            <div className="field"><label>{t("barcodes")}</label><input value={form.barcodes} onChange={(e) => setForm({ ...form, barcodes: e.target.value })} /></div>
-            <label className="row"><input type="checkbox" style={{ width: "auto", minHeight: 0 }} checked={form.isFavorite} onChange={(e) => setForm({ ...form, isFavorite: e.target.checked })} /> {t("favorite")}</label>
-            <div className="row" style={{ marginTop: 10 }}>
-              <button onClick={() => setForm(null)}>{t("cancel")}</button>
-              <button className="primary grow" onClick={() => void save()}>{t("save")}</button>
-            </div>
-          </div>
-        )}
-        {preview && (
-          <div className="card">
-            <h3>{t("importPreview")}</h3>
-            <p>{preview.result.toImport} à importer · {preview.result.toSkip} ignorée(s) (déjà présentes) · {preview.result.errors.length} erreur(s)</p>
-            {preview.result.errors.map((e) => <div key={e.row} className="alert error">Ligne {e.row} : {e.message}</div>)}
-            <div style={{ maxHeight: 300, overflow: "auto" }}>
+            {preview.result.errors.map((e) => <div key={e.row} className="alert error" style={{ marginBottom: 6 }}>Ligne {e.row} : {e.message}</div>)}
+            <div style={{ maxHeight: 320, overflow: "auto" }}>
               <table>
-                <thead><tr><th>#</th><th>Nom</th><th>Code</th><th className="num">Prix</th><th>Catégorie</th><th>Avertissements</th></tr></thead>
+                <thead><tr><th>#</th><th>Nom</th><th>Code</th><th className="num">Prix</th><th>Catégorie</th><th>Remarques</th></tr></thead>
                 <tbody>{preview.result.valid.map((r) => <tr key={r.row} style={{ opacity: r.skip ? 0.5 : 1 }}><td>{r.row}</td><td>{r.name}</td><td>{r.barcode}</td><td className="num">{money(r.priceMinor, cur)}</td><td>{r.category}</td><td className="muted">{r.warnings.join(" ; ")}</td></tr>)}</tbody>
               </table>
             </div>
-            <div className="row" style={{ marginTop: 10 }}>
-              <button onClick={() => setPreview(null)}>{t("cancel")}</button>
-              <button className="primary grow" disabled={preview.result.errors.length > 0 || preview.result.toImport === 0} onClick={() => void commit()}>{t("importCommit")}</button>
+            <p className="muted small">Colonnes reconnues : nom, code-barres, prix, coût, TVA, catégorie, unité, stock, référence. Séparateur « ; » ou « , ».</p>
+            <div className="row">
+              <button onClick={() => setPreview(null)}>Annuler</button>
+              <button className="primary big grow" disabled={preview.result.errors.length > 0 || preview.result.toImport === 0} onClick={() => void commit()}>
+                Importer {preview.result.toImport} article(s)
+              </button>
             </div>
-            <p className="muted">Colonnes attendues (en-tête) : name, barcode, price, cost, taxRate, category, unit, stock, sku. Séparateur ; ou ,</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Fiche article ---------- */
+
+function ProductPanel({
+  initial, categories, catColor, cur, canSeeCost, onCancel, onSave, onNewCategory
+}: {
+  initial: Form;
+  categories: Category[];
+  catColor: Map<string, string>;
+  cur: string;
+  canSeeCost: boolean;
+  onCancel: () => void;
+  onSave: (f: Form) => Promise<void>;
+  onNewCategory: (name: string) => Promise<string>;
+}) {
+  const [f, setF] = useState<Form>(initial);
+  const [code, setCode] = useState("");
+  const [newCat, setNewCat] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<Form>) => setF((x) => ({ ...x, ...patch }));
+
+  const price = parseMoney(f.price);
+  const cost = f.cost.trim() ? parseMoney(f.cost) : null;
+  const margin = price !== null && cost !== null && price > 0 ? Math.round(((price - cost) / price) * 1000) / 10 : null;
+
+  const addCode = () => {
+    const c = code.trim();
+    if (c.length >= 3 && !f.barcodes.includes(c) && f.barcodes.length < 10) set({ barcodes: [...f.barcodes, c] });
+    setCode("");
+  };
+
+  return (
+    <aside className="catx-panel card">
+      <div className="row">
+        <h2 className="grow" style={{ margin: 0 }}>{f.id ? "Modifier l'article" : "Nouvel article"}</h2>
+        <button className="ghost icon" onClick={onCancel} aria-label="Fermer"><Icon name="close" size={20} /></button>
+      </div>
+
+      <div className="catx-panel-body">
+        <div className="field">
+          <label>Nom</label>
+          <input autoFocus={!f.id} value={f.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} placeholder="Ex. : Eau minérale 1,5 L" />
+        </div>
+        <div className="field">
+          <label>Nom en arabe (facultatif)</label>
+          <input dir="rtl" value={f.nameAr} maxLength={200} onChange={(e) => set({ nameAr: e.target.value })} />
+        </div>
+
+        <div className="field">
+          <label>Catégorie</label>
+          <div className="catx-chiplist">
+            <button className={f.categoryId === null ? "active" : ""} onClick={() => set({ categoryId: null })}>Aucune</button>
+            {categories.map((c) => (
+              <button key={c.id} className={f.categoryId === c.id ? "active" : ""} onClick={() => set({ categoryId: c.id })} style={{ "--cat": catColor.get(c.id) } as React.CSSProperties}>
+                <span className="dot" /> {c.name}
+              </button>
+            ))}
+            {newCat === null ? (
+              <button className="ghost" onClick={() => setNewCat("")}>+ Nouvelle</button>
+            ) : (
+              <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+                <input autoFocus value={newCat} placeholder="Nom de la catégorie" onChange={(e) => setNewCat(e.target.value)} style={{ maxWidth: 200 }} />
+                <button
+                  className="primary"
+                  disabled={newCat.trim().length < 1}
+                  onClick={async () => {
+                    const id = await onNewCategory(newCat.trim());
+                    set({ categoryId: id });
+                    setNewCat(null);
+                  }}
+                >
+                  Créer
+                </button>
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="field">
+          <label>Type</label>
+          <div className="segmented">
+            <button className={f.kind === "product" ? "active" : ""} onClick={() => set({ kind: "product" })}>Produit (avec stock)</button>
+            <button className={f.kind === "service" ? "active" : ""} onClick={() => set({ kind: "service" })}>Service (sans stock)</button>
+          </div>
+        </div>
+
+        <div className="catx-prices">
+          <div className="field">
+            <label>Prix de vente TTC ({cur})</label>
+            <input className="catx-bigprice" inputMode="decimal" value={f.price} placeholder="0,00" onChange={(e) => set({ price: e.target.value })} />
+          </div>
+          {canSeeCost && (
+            <div className="field">
+              <label>Prix d'achat ({cur})</label>
+              <input inputMode="decimal" value={f.cost} placeholder="facultatif" onChange={(e) => set({ cost: e.target.value })} />
+              {margin !== null && <span className={`catx-margin ${margin < 0 ? "neg" : ""}`}>Marge {margin.toString().replace(".", ",")} %</span>}
+            </div>
+          )}
+        </div>
+        <div className="field">
+          <label>TVA</label>
+          <div className="segmented">
+            {VAT_RATES.map((r) => (
+              <button key={r} className={f.taxBp === r ? "active" : ""} onClick={() => set({ taxBp: r })}>{r / 100} %</button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <label>Codes-barres</label>
+          <div className="catx-codes">
+            {f.barcodes.map((b) => (
+              <span key={b} className="catx-code">
+                {b}
+                <button className="ghost" onClick={() => set({ barcodes: f.barcodes.filter((x) => x !== b) })} aria-label={`Retirer ${b}`}><Icon name="close" size={14} /></button>
+              </span>
+            ))}
+          </div>
+          <div className="row" style={{ flexWrap: "nowrap", marginTop: 6 }}>
+            <input
+              value={code}
+              placeholder="Scanner ou taper un code, puis Entrée"
+              onChange={(e) => setCode(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addCode();
+                }
+              }}
+            />
+            <button disabled={code.trim().length < 3} onClick={addCode}>Ajouter</button>
+          </div>
+        </div>
+
+        <div className="two">
+          <div className="field">
+            <label>Référence interne</label>
+            <input value={f.sku} maxLength={64} onChange={(e) => set({ sku: e.target.value })} placeholder="facultatif" />
+          </div>
+          <div className="field">
+            <label>Unité de vente</label>
+            <select value={f.unit} onChange={(e) => set({ unit: e.target.value })}>
+              {UNITS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {!UNITS.some(([v]) => v === f.unit) && <option value={f.unit}>{f.unit}</option>}
+            </select>
+          </div>
+        </div>
+        {f.kind === "product" && (
+          <div className="field">
+            <label>Alerte de stock bas (quantité)</label>
+            <input inputMode="decimal" value={f.threshold} placeholder="ex. 5" onChange={(e) => set({ threshold: e.target.value })} style={{ maxWidth: 160 }} />
           </div>
         )}
+
+        <div className="catx-toggles">
+          <label className="row"><input type="checkbox" checked={f.isFavorite} onChange={(e) => set({ isFavorite: e.target.checked })} /> Favori (visible dans « Favoris » à la caisse)</label>
+          {f.id && (
+            <label className="row"><input type="checkbox" checked={!f.isActive} onChange={(e) => set({ isActive: !e.target.checked })} /> Archivé (n'apparaît plus à la vente, historique conservé)</label>
+          )}
+        </div>
+      </div>
+
+      <div className="row catx-panel-foot">
+        <button onClick={onCancel}>Annuler</button>
+        <button
+          className="primary big grow"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await onSave(f);
+            setBusy(false);
+          }}
+        >
+          {f.id ? "Enregistrer" : "Créer l'article"}
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+/* ---------- Catégories ---------- */
+
+function CategoriesDialog({ categories, catColor, onClose, onChanged }: { categories: Category[]; catColor: Map<string, string>; onClose: () => void; onChanged: () => Promise<void> }) {
+  const [name, setName] = useState("");
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const saveCat = async (body: { id?: string; name: string; color?: string | null }) => {
+    try {
+      await post("/catalog/categories", body);
+      setError(null);
+      await onChanged();
+    } catch (e) {
+      setError(describeError(e));
+    }
+  };
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" style={{ width: "min(640px, 100%)" }} onClick={(e) => e.stopPropagation()}>
+        <div className="row" style={{ marginBottom: 8 }}>
+          <h2 className="grow" style={{ margin: 0 }}>Catégories</h2>
+          <button className="ghost icon" onClick={onClose} aria-label="Fermer"><Icon name="close" size={20} /></button>
+        </div>
+        <p className="muted small" style={{ marginTop: 0 }}>La couleur d'une catégorie est celle de ses articles à l'écran de vente.</p>
+        {error && <div className="alert error">{error}</div>}
+        <div className="catx-catlist">
+          {categories.map((c) => (
+            <div key={c.id} className="catx-catrow">
+              <div className="catx-swatches">
+                {CATEGORY_COLORS.map((col) => (
+                  <button key={col} className={`swatch${catColor.get(c.id) === col ? " active" : ""}`} style={{ background: col }} aria-label={`Couleur ${col}`} onClick={() => void saveCat({ id: c.id, name: c.name, color: col })} />
+                ))}
+              </div>
+              {editing?.id === c.id ? (
+                <span className="row grow" style={{ flexWrap: "nowrap", gap: 6 }}>
+                  <input autoFocus value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+                  <button className="primary" disabled={!editing.name.trim()} onClick={async () => { await saveCat({ id: c.id, name: editing.name.trim(), color: catColor.get(c.id) ?? null }); setEditing(null); }}>OK</button>
+                </span>
+              ) : (
+                <button className="ghost grow catx-catname" onClick={() => setEditing({ id: c.id, name: c.name })}>
+                  <span className="dot" style={{ background: catColor.get(c.id) }} /> {c.name} <span className="muted small">{c.productCount} article(s)</span>
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="row" style={{ marginTop: 12, flexWrap: "nowrap" }}>
+          <input value={name} placeholder="Nouvelle catégorie" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && name.trim() && void saveCat({ name: name.trim(), color: CATEGORY_COLORS[categories.length % CATEGORY_COLORS.length]! }).then(() => setName(""))} />
+          <button className="primary" disabled={!name.trim()} onClick={() => void saveCat({ name: name.trim(), color: CATEGORY_COLORS[categories.length % CATEGORY_COLORS.length]! }).then(() => setName(""))}>Ajouter</button>
+        </div>
       </div>
     </div>
   );

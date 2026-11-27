@@ -6,6 +6,7 @@ import { useT } from "../i18n.ts";
 import type { AppContextValue } from "../App.tsx";
 import { printSale, type PrinterSettingsView } from "../print.ts";
 import { useTheme } from "../theme.tsx";
+import { categoryColor as catColorOf, hashColor } from "../categoryColors.ts";
 import { Icon, type IconName } from "../icons.tsx";
 
 /*
@@ -57,13 +58,7 @@ const TOUCH = (() => {
 /** Tuiles affichées d'un coup (grands catalogues : « Afficher plus », ou la recherche). */
 const PAGE = 120;
 
-const TILE_COLORS =["#2563eb", "#0d9488", "#d97706", "#7c3aed", "#db2777", "#059669", "#dc2626", "#0891b2", "#65a30d", "#9333ea"];
-
-function colorFor(key: string): string {
-  let h = 0;
-  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-  return TILE_COLORS[h % TILE_COLORS.length]!;
-}
+const colorFor = hashColor;
 
 /** Saisie au pavé : chiffres, une virgule, au plus `decimals` décimales. */
 function pushKey(buffer: string, key: string, decimals: number): string {
@@ -136,7 +131,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
     void loadHeld();
   }, [loadCatalog, loadHeld]);
 
-  const categoryColor = useMemo(() => new Map(categories.map((c) => [c.id, c.color ?? colorFor(c.id)])), [categories]);
+  const categoryColor = useMemo(() => new Map(categories.map((c) => [c.id, catColorOf(c)])), [categories]);
   const hasFavorites = products.some((p) => p.isFavorite);
 
   const computed = useMemo(() => {

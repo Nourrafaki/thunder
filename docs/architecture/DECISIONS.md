@@ -265,3 +265,13 @@ Wikimedia Commons, **CC BY 4.0**), intégré sans modification (`src/assets/soun
 seul le passage du tiroir (10,15 s à 11,15 s : verrou, choc, roulement) est joué, avec fondus. Crédit affiché dans
 Paramètres > Imprimante. Les deux sons de synthèse restent au choix ; repli automatique sur la synthèse si
 l enregistrement ne peut pas être lu.
+
+## D23 — Catalogue tactile (2026-11-27)
+
+Recherche instantanée (nom, nom arabe, référence, code-barres, sans accents), filtres en un toucher (Tous, Favoris,
+Stock bas, Rupture, Archivés) et catégories en pastilles ; liste lisible (couleur de catégorie, prix, badge de
+stock, étoile Favori en un toucher). Fiche article en panneau latéral : nom (+ arabe), catégorie en pastilles (création
+sur place), produit/service, prix TTC en grand, TVA marocaine en un toucher (0/7/10/14/20 %), prix d achat avec marge
+calculée, codes-barres en étiquettes (scanner + Entrée), référence, unité, seuil d alerte, favori, archivage.
+Fenêtre Catégories : créer, renommer, choisir la couleur. Une seule règle de couleur de catégorie
+(`src/categoryColors.ts`) pour la vente et le catalogue, palette sans violet. Import CSV avec aperçu conservé.
