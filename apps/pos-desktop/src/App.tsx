@@ -15,6 +15,7 @@ import { Settings } from "./screens/Settings.tsx";
 import { ChangePin } from "./screens/ChangePin.tsx";
 import { time } from "./format.ts";
 import { Splash } from "./brand.tsx";
+import { preloadDrawerSound } from "./sound.ts";
 
 type Screen = "sell" | "cash" | "sales" | "reports" | "catalog" | "stock" | "settings";
 
@@ -100,6 +101,7 @@ export function App() {
 
   useEffect(() => {
     if (actor) void loadUserPrefs();
+    if (actor) preloadDrawerSound();
   }, [actor, loadUserPrefs]);
 
   useEffect(() => {

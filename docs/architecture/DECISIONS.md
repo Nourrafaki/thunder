@@ -256,3 +256,12 @@ bouton « Ouvrir le tiroir » de l écran Caisse, test dans Paramètres > Imprim
 (Web Audio : glissement du tiroir puis tintement de caisse ; aucun fichier, hors ligne). Réglable par poste
 (Paramètres > Imprimante : « Jouer un son à l ouverture du tiroir », bouton « Écouter »), activé par défaut.
 Sans imprimante configurée il n y a pas de tiroir, donc pas de son.
+
+### D22 ter — Vrai enregistrement de caisse
+
+Les sons de synthèse ne ressemblaient pas assez à une ouverture de caisse (retour du gérant). Son par défaut :
+enregistrement réel d une caisse Sam4s ER-180T (« WWS Electroniccashregister.ogg », Work With Sounds / Werstas,
+Wikimedia Commons, **CC BY 4.0**), intégré sans modification (`src/assets/sounds/`, crédits dans `CREDITS.md`) ;
+seul le passage du tiroir (10,15 s à 11,15 s : verrou, choc, roulement) est joué, avec fondus. Crédit affiché dans
+Paramètres > Imprimante. Les deux sons de synthèse restent au choix ; repli automatique sur la synthèse si
+l enregistrement ne peut pas être lu.

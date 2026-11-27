@@ -1,13 +1,19 @@
 /*
- * Son d'ouverture du tiroir-caisse, synthétisé (Web Audio) : aucun fichier, fonctionne hors ligne.
- *   « drawer »   : vrai tiroir — clic de l'électroaimant, roulement sur les rails, choc en butée, pièces qui tintent ;
- *   « register » : caisse enregistreuse — cliquetis mécanique puis le « tching » de la cloche.
- * Réglable par poste (Paramètres > Imprimante).
+ * Son d'ouverture du tiroir-caisse (Web Audio, hors ligne). Trois choix, réglables par poste (Paramètres > Imprimante) :
+ *   « recording » (par défaut) : enregistrement réel d'une caisse Sam4s ER-180T (Work With Sounds / Werstas,
+ *                                CC BY 4.0 — voir assets/sounds/CREDITS.md), seul le passage du tiroir est joué ;
+ *   « drawer »   : synthèse — clic de l'électroaimant, roulement, choc en butée, pièces ;
+ *   « register » : synthèse — cliquetis mécanique puis le « tching » de la cloche.
  */
+import recordingUrl from "./assets/sounds/cash-register-sam4s.ogg";
+
+/** Passage de l'enregistrement où le tiroir s'ouvre (secondes) : verrou, choc, roulement qui s'éteint. */
+const CLIP = { start: 10.15, duration: 1.0, fadeIn: 0.01, fadeOut: 0.25, gain: 1.6 };
+export const RECORDING_CREDIT = "Son enregistré : Work With Sounds / Werstas, CC BY 4.0 (Wikimedia Commons)";
 const KEY = "thunder.drawerSound";
 const STYLE_KEY = "thunder.drawerSoundStyle";
 
-export type DrawerSoundStyle = "drawer" | "register";
+export type DrawerSoundStyle = "recording" | "drawer" | "register";
 
 const read = (k: string): string | null => {
   try {
@@ -26,11 +32,53 @@ const write = (k: string, v: string) => {
 
 export const drawerSoundEnabled = (): boolean => read(KEY) !== "0";
 export const setDrawerSoundEnabled = (on: boolean): void => write(KEY, on ? "1" : "0");
-export const drawerSoundStyle = (): DrawerSoundStyle => (read(STYLE_KEY) === "register" ? "register" : "drawer");
+export const drawerSoundStyle = (): DrawerSoundStyle => {
+  const v = read(STYLE_KEY);
+  return v === "drawer" || v === "register" ? v : "recording";
+};
 export const setDrawerSoundStyle = (s: DrawerSoundStyle): void => write(STYLE_KEY, s);
 
 let ctx: AudioContext | null = null;
 let noiseBuf: AudioBuffer | null = null;
+let recording: Promise<AudioBuffer> | null = null;
+
+/** Décode l'enregistrement une seule fois (le fichier est livré avec l'application). */
+function loadRecording(ac: AudioContext): Promise<AudioBuffer> {
+  recording ??= fetch(recordingUrl)
+    .then((r) => r.arrayBuffer())
+    .then((b) => ac.decodeAudioData(b))
+    .catch((e) => {
+      recording = null;
+      throw e;
+    });
+  return recording;
+}
+
+async function playRecording(ac: AudioContext, out: AudioNode): Promise<void> {
+  const buf = await loadRecording(ac);
+  const t = ac.currentTime + 0.01;
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  const g = ac.createGain();
+  const end = t + CLIP.duration;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(CLIP.gain, t + CLIP.fadeIn);
+  g.gain.setValueAtTime(CLIP.gain, end - CLIP.fadeOut);
+  g.gain.exponentialRampToValueAtTime(0.0001, end);
+  src.connect(g).connect(out);
+  src.start(t, CLIP.start, CLIP.duration);
+}
+
+/** Prépare l'enregistrement à l'avance pour que le son parte sans délai à la première ouverture. */
+export function preloadDrawerSound(): void {
+  if (!drawerSoundEnabled() || drawerSoundStyle() !== "recording") return;
+  try {
+    ctx ??= new AudioContext();
+    void loadRecording(ctx).catch(() => undefined);
+  } catch {
+    /* pas d'audio */
+  }
+}
 
 function noise(ac: AudioContext): AudioBuffer {
   if (noiseBuf && noiseBuf.sampleRate === ac.sampleRate) return noiseBuf;
@@ -168,7 +216,12 @@ export function playDrawerSound(force = false, style?: DrawerSoundStyle): void {
     comp.ratio.value = 4;
     out.connect(comp).connect(ctx.destination);
     const t = ctx.currentTime + 0.03;
-    if ((style ?? drawerSoundStyle()) === "register") playRegister(ctx, out, t);
+    const chosen = style ?? drawerSoundStyle();
+    if (chosen === "recording") {
+      const ac = ctx;
+      // Enregistrement indisponible (fichier manquant, décodage impossible) : son de synthèse à la place.
+      playRecording(ac, out).catch(() => playDrawer(ac, out, ac.currentTime + 0.02));
+    } else if (chosen === "register") playRegister(ctx, out, t);
     else playDrawer(ctx, out, t);
   } catch {
     /* pas de sortie audio : silence, la caisse continue */

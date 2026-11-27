@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReceiptLayout } from "@thunder/printing";
 import { describeError, get, post } from "../api.ts";
 import { rasterizeLayout, type PrinterSettingsView } from "../print.ts";
-import { drawerSoundEnabled, drawerSoundStyle, playDrawerSound, setDrawerSoundEnabled, setDrawerSoundStyle, type DrawerSoundStyle } from "../sound.ts";
+import { drawerSoundEnabled, drawerSoundStyle, playDrawerSound, RECORDING_CREDIT, setDrawerSoundEnabled, setDrawerSoundStyle, type DrawerSoundStyle } from "../sound.ts";
 import type { AppContextValue } from "../App.tsx";
 import { ReceiptEditor } from "./ReceiptEditor.tsx";
 import { ThemeEditor } from "./ThemeEditor.tsx";
@@ -275,12 +275,14 @@ function DrawerSoundRow() {
       {on && (
         <div className="row" style={{ gap: 6, paddingInlineStart: 26 }}>
           <div className="segmented">
-            <button className={style === "drawer" ? "active" : ""} onClick={() => pick("drawer")}>Tiroir-caisse</button>
-            <button className={style === "register" ? "active" : ""} onClick={() => pick("register")}>Caisse enregistreuse</button>
+            <button className={style === "recording" ? "active" : ""} onClick={() => pick("recording")}>Vraie caisse (enregistrement)</button>
+            <button className={style === "drawer" ? "active" : ""} onClick={() => pick("drawer")}>Tiroir (synthèse)</button>
+            <button className={style === "register" ? "active" : ""} onClick={() => pick("register")}>Ka-tching (synthèse)</button>
           </div>
           <button className="ghost" onClick={() => playDrawerSound(true)}>Écouter</button>
         </div>
       )}
+      {on && style === "recording" && <p className="muted small" style={{ margin: 0, paddingInlineStart: 26 }}>{RECORDING_CREDIT}</p>}
     </div>
   );
 }
