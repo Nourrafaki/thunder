@@ -1,4 +1,5 @@
 import { bitmapFromBase64, bitmapToBase64, lineToText, packMonochrome, type ReceiptLayout, type ReceiptLine } from "@thunder/printing";
+import { playDrawerSound } from "./sound.ts";
 import { ApiError, get, getText, post } from "./api.ts";
 
 export interface PrinterSettingsView {
@@ -178,7 +179,8 @@ export async function sendJob(jobId: string, settings?: PrinterSettingsView): Pr
     let body: { raster?: Raster } = {};
     const layout = await get<ReceiptLayout & { dots: number }>(`/print/jobs/${jobId}/layout`);
     if (s.mode === "raster" || layout.rtl) body = { raster: rasterizeLayout(layout) };
-    await post(`/print/jobs/${jobId}/send`, body);
+    const r = await post<{ drawerOpened?: boolean }>(`/print/jobs/${jobId}/send`, body);
+    if (r.drawerOpened) playDrawerSound();
     return { ok: true, message: "Ticket imprimé." };
   } catch (e) {
     const msg = e instanceof ApiError ? e.message : (e as Error).message;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReceiptLayout } from "@thunder/printing";
 import { describeError, get, post } from "../api.ts";
 import { rasterizeLayout, type PrinterSettingsView } from "../print.ts";
+import { drawerSoundEnabled, playDrawerSound, setDrawerSoundEnabled } from "../sound.ts";
 import type { AppContextValue } from "../App.tsx";
 import { ReceiptEditor } from "./ReceiptEditor.tsx";
 import { ThemeEditor } from "./ThemeEditor.tsx";
@@ -96,6 +97,7 @@ function PrinterPanel({ ctx }: { ctx: AppContextValue }) {
   const drawer = async () => {
     try {
       await post("/cash/drawer/open", { reason: "test du tiroir" });
+      playDrawerSound();
       setMsg({ kind: "ok", text: "Impulsion tiroir envoyée." });
     } catch (e) {
       setMsg({ kind: "error", text: describeError(e) });
@@ -182,6 +184,7 @@ function PrinterPanel({ ctx }: { ctx: AppContextValue }) {
           <label className="row"><input type="checkbox" style={{ width: "auto", minHeight: 0 }} checked={s.autoPrint} onChange={(e) => set("autoPrint", e.target.checked)} /> Imprimer automatiquement après chaque vente</label>
           <label className="row"><input type="checkbox" style={{ width: "auto", minHeight: 0 }} checked={s.cut} onChange={(e) => set("cut", e.target.checked)} /> Couper le papier</label>
           <label className="row"><input type="checkbox" style={{ width: "auto", minHeight: 0 }} checked={s.openDrawerOnCash} onChange={(e) => set("openDrawerOnCash", e.target.checked)} /> Ouvrir le tiroir pour un paiement en espèces</label>
+          <DrawerSoundRow />
           <div className="row">
             <button className="primary" onClick={() => void save()}>Enregistrer</button>
             <button onClick={() => void test()} disabled={s.transport === "none"}>Imprimer un ticket de test</button>
@@ -242,6 +245,28 @@ export function Settings({ ctx }: { ctx: AppContextValue }) {
       {current === "appearance" && <ThemeEditor ctx={ctx} />}
       {current === "printer" && <PrinterPanel ctx={ctx} />}
       {current === "receipt" && <ReceiptEditor ctx={ctx} />}
+    </div>
+  );
+}
+
+/** Son joué à chaque ouverture du tiroir (réglage propre à ce poste). */
+function DrawerSoundRow() {
+  const [on, setOn] = useState(drawerSoundEnabled);
+  return (
+    <div className="row" style={{ gap: 10 }}>
+      <label className="row" style={{ margin: 0 }}>
+        <input
+          type="checkbox"
+          style={{ width: "auto", minHeight: 0 }}
+          checked={on}
+          onChange={(e) => {
+            setDrawerSoundEnabled(e.target.checked);
+            setOn(e.target.checked);
+          }}
+        />{" "}
+        Jouer un son à l'ouverture du tiroir (sur ce poste)
+      </label>
+      <button className="ghost" onClick={() => playDrawerSound(true)}>Écouter</button>
     </div>
   );
 }

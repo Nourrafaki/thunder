@@ -3,6 +3,7 @@ import { describeError, get, post, type CashSessionView } from "../api.ts";
 import { dateTime, methodLabel, money, time } from "../format.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import type { AppContextValue } from "../App.tsx";
+import { playDrawerSound } from "../sound.ts";
 
 /*
  * Écran Caisse, pensé pour l'écran tactile :
@@ -174,7 +175,12 @@ export function Cash({ ctx }: { ctx: AppContextValue }) {
         />
       )}
       {session && panel === "drawer" && (
-        <ReasonPanel title="Ouvrir le tiroir" hint="L'ouverture sans vente est enregistrée avec son motif." reasons={DRAWER_REASONS} action="Ouvrir le tiroir" onCancel={() => setPanel(null)} onSubmit={(reason) => run(() => post("/cash/drawer/open", { reason }), "Tiroir ouvert.")} />
+        <ReasonPanel title="Ouvrir le tiroir" hint="L'ouverture sans vente est enregistrée avec son motif." reasons={DRAWER_REASONS} action="Ouvrir le tiroir" onCancel={() => setPanel(null)} onSubmit={(reason) =>
+            run(async () => {
+              await post("/cash/drawer/open", { reason });
+              playDrawerSound();
+            }, "Tiroir ouvert.")
+          } />
       )}
       {session && panel === "close" && (
         <ClosePanel

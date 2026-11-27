@@ -248,3 +248,11 @@ clôture guidée : comptage billet par billet et pièce par pièce (MAD : 200/10
 générique prévus) ou total direct, résultat attendu / compté / écart avant confirmation, explication demandée si
 écart. Ouverture au pavé avec reprise du montant compté à la dernière clôture. Mouvements et clôtures en listes.
 Le moteur reste l autorité (droits, attendu, écart).
+
+### D22 bis — Son d ouverture du tiroir
+
+À chaque ouverture réussie du tiroir (après une vente en espèces quand le service confirme l impulsion `drawerOpened`,
+bouton « Ouvrir le tiroir » de l écran Caisse, test dans Paramètres > Imprimante), Thunder joue un son synthétisé
+(Web Audio : glissement du tiroir puis tintement de caisse ; aucun fichier, hors ligne). Réglable par poste
+(Paramètres > Imprimante : « Jouer un son à l ouverture du tiroir », bouton « Écouter »), activé par défaut.
+Sans imprimante configurée il n y a pas de tiroir, donc pas de son.
