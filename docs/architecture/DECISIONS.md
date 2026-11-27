@@ -231,3 +231,11 @@ réglables sous les cartes de style. Chaque modèle a son caractère : Thunder =
 Commerce = barre claire, bandeaux, carré, compact ; Restaurant = barre couleur, tuiles teintées, grandes touches, pilule ;
 Salon = barre couleur framboise, contours, pilule. Les thèmes déjà enregistrés gardent leur aspect (valeurs par défaut
 « claire » et « contour »).
+
+### D21 ter — Page teintée de la couleur choisie
+
+Demande du gérant : choisir le rose doit rendre toute la page « rose comme du blanc », pas du rose vif. Nouveau ton
+de fond `neutral: "brand"` : fonds, panneaux et bordures calculés à partir de la couleur principale (≈ 2 à 26 % de la
+couleur dans du blanc ; en sombre, gris très foncés légèrement teintés), textes quasi noirs. Choisir une couleur à
+l étape 3 teinte la page automatiquement, sauf si « Fond blanc » a été choisi ; le modèle Salon est teinté. Testé :
+les 10 couleurs proposées restent lisibles en clair et en sombre.

@@ -12,7 +12,10 @@ function distance(a: string, b: string): number {
  * Aucun CSS libre : uniquement des valeurs structurées, validées ici et par le moteur.
  */
 
-export type NeutralTone = "cool" | "neutral" | "warm";
+/** « brand » : fonds teintés de la couleur principale (un blanc rosé pour un rose, etc.). */
+export type NeutralTone = "cool" | "neutral" | "warm" | "brand";
+type BaseTone = Exclude<NeutralTone, "brand">;
+const baseTone = (t: NeutralTone): BaseTone => (t === "brand" ? "neutral" : t);
 export type ButtonShape = "square" | "rounded" | "pill";
 export type Density = "comfortable" | "compact";
 export type TouchSize = "standard" | "large";
@@ -71,7 +74,7 @@ interface Neutrals {
   muted: string;
 }
 
-const NEUTRALS: Record<NeutralTone, { light: Neutrals; dark: Neutrals }> = {
+const NEUTRALS: Record<BaseTone, { light: Neutrals; dark: Neutrals }> = {
   cool: {
     light: { bg: "#f3f5f8", surface: "#ffffff", surface2: "#eceff4", border: "#d5dbe3", text: "#0f172a", muted: "#556070" },
     dark: { bg: "#0b1120", surface: "#131b2c", surface2: "#1b2438", border: "#2b364b", text: "#e7ecf3", muted: "#9aa6ba" }
@@ -166,7 +169,7 @@ export const DARK_BACKGROUND_SWATCHES: { color: string; label: string }[] = [
 
 /** Panneaux, zones secondaires et bordures dérivés d'un fond sombre choisi. */
 export function darkNeutralsFrom(bg: string, tone: NeutralTone): Neutrals {
-  const base = NEUTRALS[tone].dark;
+  const base = NEUTRALS[baseTone(tone)].dark;
   return {
     bg,
     surface: mix(bg, "#ffffff", 0.06),
@@ -177,9 +180,35 @@ export function darkNeutralsFrom(bg: string, tone: NeutralTone): Neutrals {
   };
 }
 
+/**
+ * Fonds teintés de la couleur principale : la page entière prend une nuance très claire de la marque
+ * (presque blanche), les textes restent quasi noirs ; en sombre, des gris très foncés légèrement teintés.
+ */
+export function brandNeutrals(primary: string, mode: "light" | "dark"): Neutrals {
+  const p = HEX_RE.test(primary) ? primary : "#71717a";
+  return mode === "light"
+    ? {
+        bg: mix("#ffffff", p, 0.08),
+        surface: mix("#ffffff", p, 0.025),
+        surface2: mix("#ffffff", p, 0.13),
+        border: mix("#ffffff", p, 0.26),
+        text: mix("#121214", p, 0.12),
+        muted: mix("#505058", p, 0.16)
+      }
+    : {
+        bg: mix("#0c0c0e", p, 0.1),
+        surface: mix("#151518", p, 0.12),
+        surface2: mix("#1f1f23", p, 0.14),
+        border: mix("#36363c", p, 0.18),
+        text: mix("#f2f2f4", p, 0.05),
+        muted: mix("#a9a9b1", p, 0.1)
+      };
+}
+
 function neutralsFor(body: ThemeBody, mode: "light" | "dark"): Neutrals {
   const custom = body.colors.darkBackground;
   if (mode === "dark" && custom && HEX_RE.test(custom)) return darkNeutralsFrom(custom.toLowerCase(), body.colors.neutral);
+  if (body.colors.neutral === "brand") return brandNeutrals(body.colors.primary, mode);
   return NEUTRALS[body.colors.neutral][mode];
 }
 
@@ -243,7 +272,7 @@ export function evaluateTheme(body: ThemeBody): ThemeEvaluation {
     const e = evaluateTheme(fallback);
     return { ...e, errors, warnings: [] };
   }
-  const lightBg = NEUTRALS[body.colors.neutral].light.bg;
+  const lightBg = neutralsFor(body, "light").bg;
   const fill = contrast(body.colors.primary, lightBg);
   // Le libellé du bouton reste lisible (texte noir ou blanc choisi automatiquement) ; seule une couleur
   // quasi identique au fond est refusée, une couleur vive peu contrastée est signalée.
@@ -341,7 +370,7 @@ export const THEME_PRESETS: Record<"thunder" | "retail" | "restaurant" | "salon"
   salon: base({
     name: "Salon",
     preset: "salon",
-    colors: { primary: "#be185d", accent: "#0f766e", neutral: "neutral" },
+    colors: { primary: "#be185d", accent: "#0f766e", neutral: "brand" },
     layout: { density: "comfortable", touchSize: "standard", tileSize: "medium", cartSide: "right", showStockOnTiles: false, railStyle: "brand", tileStyle: "outline" },
     shape: { buttons: "pill" }
   })

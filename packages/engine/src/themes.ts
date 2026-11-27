@@ -40,7 +40,7 @@ export const themeBodySchema = z.object({
   colors: z.object({
     primary: hex,
     accent: hex,
-    neutral: z.enum(["cool", "neutral", "warm"]),
+    neutral: z.enum(["cool", "neutral", "warm", "brand"]),
     /** Fond personnalisé du mode sombre ; null = fond des tons neutres. */
     darkBackground: hex.nullable().default(null)
   }),

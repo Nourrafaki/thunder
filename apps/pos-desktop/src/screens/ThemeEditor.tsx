@@ -55,6 +55,8 @@ export function ThemeEditor({ ctx }: { ctx: AppContextValue }) {
   const [msg, setMsg] = useState<{ kind: "ok" | "error" | "warn" | "info"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [previewMode, setPreviewMode] = useState<"light" | "dark">("light");
+  // Choisir une couleur teinte toute la page (demande du gérant), sauf si « Fond blanc » a été choisi exprès.
+  const wantsWhite = useRef(false);
 
   const loadVersions = () => get<Version[]>("/themes").then(setVersions).catch(() => undefined);
   const loadActive = () =>
@@ -160,6 +162,9 @@ export function ThemeEditor({ ctx }: { ctx: AppContextValue }) {
     }
   };
 
+  const pickColor = (primary: string) => setColors(wantsWhite.current ? { primary } : { primary, neutral: "brand" });
+  const tinted = body.colors.neutral === "brand";
+
   const isCustomColor = !COLORS.some((c) => c.color.toLowerCase() === body.colors.primary.toLowerCase());
 
   return (
@@ -237,7 +242,7 @@ export function ThemeEditor({ ctx }: { ctx: AppContextValue }) {
             {COLORS.map((c) => {
               const on = c.color.toLowerCase() === body.colors.primary.toLowerCase();
               return (
-                <button key={c.color} className={`color-pick${on ? " active" : ""}`} onClick={() => setColors({ primary: c.color })} aria-pressed={on}>
+                <button key={c.color} className={`color-pick${on ? " active" : ""}`} onClick={() => pickColor(c.color)} aria-pressed={on}>
                   <span className="color-dot" style={{ background: c.color }}>{on && <Icon name="check" size={16} strokeWidth={2.75} />}</span>
                   <span>{c.label}</span>
                 </button>
@@ -248,8 +253,31 @@ export function ThemeEditor({ ctx }: { ctx: AppContextValue }) {
                 {isCustomColor ? <Icon name="check" size={16} strokeWidth={2.75} /> : <Icon name="palette" size={16} />}
               </span>
               <span>Autre…</span>
-              <input type="color" value={body.colors.primary} onChange={(e) => setColors({ primary: e.target.value })} className="visually-hidden" />
+              <input type="color" value={body.colors.primary} onChange={(e) => pickColor(e.target.value)} className="visually-hidden" />
             </label>
+          </div>
+          <div className="field">
+            <label>Fond de la page</label>
+            <div className="choice-row">
+              <Choice
+                label="Teinté de la couleur"
+                sub="toute la page en nuance très claire"
+                on={tinted}
+                onClick={() => {
+                  wantsWhite.current = false;
+                  setColors({ neutral: "brand" });
+                }}
+              />
+              <Choice
+                label="Blanc"
+                sub="fond neutre"
+                on={!tinted}
+                onClick={() => {
+                  wantsWhite.current = true;
+                  setColors({ neutral: initial.colors.neutral === "brand" ? "neutral" : initial.colors.neutral });
+                }}
+              />
+            </div>
           </div>
           {blocked && <div className="alert error">Cette couleur rend des textes illisibles : choisissez-en une plus foncée.</div>}
         </Step>
@@ -288,7 +316,7 @@ export function ThemeEditor({ ctx }: { ctx: AppContextValue }) {
             <ColorField label="Couleur des prix et montants" value={body.colors.accent} onChange={(v) => setColors({ accent: v })} />
             <div className="field">
               <label>Teinte des fonds</label>
-              <Segmented value={body.colors.neutral} options={[["cool", "Froide"], ["neutral", "Neutre"], ["warm", "Chaude"]]} onChange={(v) => setColors({ neutral: v })} />
+              <Segmented value={body.colors.neutral} options={[["brand", "Couleur"], ["cool", "Froide"], ["neutral", "Neutre"], ["warm", "Chaude"]]} onChange={(v) => setColors({ neutral: v })} />
             </div>
             <div className="field">
               <label>Fond du mode sombre</label>
@@ -406,7 +434,7 @@ function Choice({ label, sub, icon, on, onClick }: { label: string; sub?: string
 /** Vignette d'un style : barre de gauche, tuiles, ticket et bouton de paiement, avec la forme des boutons. */
 function MiniPos({ body }: { body: ThemeBody }) {
   const { primary } = body.colors;
-  const bg = body.colors.neutral === "warm" ? "#f3efe9" : body.colors.neutral === "cool" ? "#eef1f5" : "#f1f1f2";
+  const bg = body.colors.neutral === "brand" ? `color-mix(in srgb, ${primary} 10%, #fff)` : body.colors.neutral === "warm" ? "#f3efe9" : body.colors.neutral === "cool" ? "#eef1f5" : "#f1f1f2";
   const rail = body.layout.railStyle ?? "light";
   const railBg = rail === "dark" ? "#0e1116" : rail === "brand" ? primary : "#ffffff";
   const railItem = rail === "light" ? "rgb(0 0 0 / 0.12)" : "rgb(255 255 255 / 0.28)";

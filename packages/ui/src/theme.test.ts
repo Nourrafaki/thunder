@@ -84,6 +84,25 @@ describe("tailles et variables", () => {
   });
 });
 
+describe("fonds teintés de la couleur principale", () => {
+  // Les couleurs proposées dans Paramètres > Apparence (étape 3).
+  const offered = ["#0e1116", "#1d4ed8", "#0369a1", "#0f766e", "#15803d", "#946200", "#b4441c", "#b91c1c", "#be185d", "#334155"];
+  it("chaque couleur proposée reste lisible avec la page teintée, en clair et en sombre", () => {
+    for (const primary of offered) {
+      const e = evaluateTheme({ ...THEME_PRESETS.thunder, colors: { ...THEME_PRESETS.thunder.colors, primary, neutral: "brand" } });
+      expect(e.errors, primary).toEqual([]);
+      expect(e.checks.filter((c) => !c.ok).map((c) => `${c.mode} ${c.label}`), primary).toEqual([]);
+    }
+  });
+  it("le fond clair est une nuance de la couleur, presque blanche", () => {
+    const e = evaluateTheme({ ...THEME_PRESETS.thunder, colors: { ...THEME_PRESETS.thunder.colors, primary: "#be185d", neutral: "brand" } });
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(e.light.bg.slice(i, i + 2), 16));
+    expect(r).toBeGreaterThan(240);
+    expect(r).toBeGreaterThan(g!); // teinte rose : plus de rouge que de vert
+    expect(b).toBeGreaterThan(g!);
+  });
+});
+
 describe("fond personnalisé du mode sombre", () => {
   const dark = (bg: string | null) => ({ ...THEME_PRESETS.thunder, colors: { ...THEME_PRESETS.thunder.colors, darkBackground: bg } });
 
