@@ -202,3 +202,14 @@ Demande du gérant : le personnel ne doit voir aucun rapport.
   qu'un des droits `reports.own` / `reports.team` / `reports.all` est présent (le comptable le voit).
 - Non concerné : l'écran Caisse montre au caissier les chiffres de sa session (attendu en espèces) ; l'option
   « clôture à l'aveugle » permet de les masquer.
+
+## D20 — Sauvegardes éteintes par défaut (2026-11-27)
+
+Choix du gérant, après explication du risque (perte de l'historique en cas de panne, vol ou virus) : la fonction reste
+dans Thunder mais est **désactivée par défaut**.
+
+- `enabled` vaut `false` par défaut ; aucune sauvegarde automatique tant que le gérant ne l'active pas.
+- Éteintes, elles ne produisent **aucune alerte** à l'écran (plus de badge « en retard », « pas de clé », « pas de
+  support externe »).
+- Paramètres > Sauvegardes affiche « Sauvegardes désactivées », le risque en une phrase et le bouton « Activer les
+  sauvegardes » ; « Sauvegarder maintenant » et la restauration restent disponibles.

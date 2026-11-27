@@ -35,7 +35,8 @@ const MARKER = ".thunder-backup.json";
 const SETTINGS_KEY = "backup";
 
 export const backupSettingsSchema = z.object({
-  enabled: z.boolean().default(true),
+  // Décision du gérant (D20, 2026-11-27) : sauvegardes éteintes par défaut ; le gérant les rallume dans Paramètres.
+  enabled: z.boolean().default(false),
   intervalMinutes: z.union([z.literal(15), z.literal(30), z.literal(60)]).default(15),
   externalPath: z.string().max(400).nullable().default(null)
 });
@@ -387,19 +388,24 @@ export class BackupManager {
     const lastExternalAttempt = this.lastRun("target = 'external'");
     const now = this.o.engine.now().getTime();
     const alerts: BackupAlert[] = [];
-    if (!key) alerts.push({ level: "danger", code: "NO_KEY", message: "Sauvegardes chiffrées non activées : aucune sauvegarde n'est faite." });
-    if (key && !settings.enabled) alerts.push({ level: "warn", code: "DISABLED", message: "Sauvegardes automatiques suspendues." });
-    if (lastLocal?.status === "failed") alerts.push({ level: "danger", code: "LOCAL_FAILED", message: `Dernière sauvegarde en échec : ${lastLocal.error}` });
+    // Sauvegardes éteintes (choix du gérant) : aucune alerte à l'écran ; l'état reste lisible dans Paramètres > Sauvegardes.
+    const quiet = !settings.enabled;
+    if (quiet) {
+      /* rien : pas de badge « en retard », « pas de clé » ou « pas de support externe » */
+    } else if (!key) alerts.push({ level: "danger", code: "NO_KEY", message: "Sauvegardes chiffrées non activées : aucune sauvegarde n'est faite." });
+    if (!quiet && lastLocal?.status === "failed") alerts.push({ level: "danger", code: "LOCAL_FAILED", message: `Dernière sauvegarde en échec : ${lastLocal.error}` });
     const ageMin = lastLocalOk ? (now - Date.parse(lastLocalOk.startedAt)) / 60_000 : Infinity;
     if (key && settings.enabled && ageMin > settings.intervalMinutes * 3) {
       alerts.push({ level: "warn", code: "STALE", message: lastLocalOk ? `Aucune sauvegarde réussie depuis ${Math.round(ageMin)} min.` : "Aucune sauvegarde réussie pour l'instant." });
     }
-    if (!ext.configured) alerts.push({ level: "warn", code: "NO_EXTERNAL", message: "Aucun support externe : une panne ou un vol du PC ferait perdre les données." });
+    if (quiet) {
+      /* idem */
+    } else if (!ext.configured) alerts.push({ level: "warn", code: "NO_EXTERNAL", message: "Aucun support externe : une panne ou un vol du PC ferait perdre les données." });
     else if (!ext.present) alerts.push({ level: "danger", code: "EXTERNAL_ABSENT", message: "Disque de sauvegarde absent : le brancher pour que les copies reprennent." });
     else if (lastExternalAttempt?.status === "failed") alerts.push({ level: "danger", code: "EXTERNAL_FAILED", message: `Copie externe en échec : ${lastExternalAttempt.error}` });
-    if (ext.present && ext.freeBytes !== null && ext.freeBytes < 500 * 1024 * 1024) alerts.push({ level: "warn", code: "LOW_SPACE", message: "Moins de 500 Mo libres sur le support de sauvegarde." });
+    if (!quiet && ext.present && ext.freeBytes !== null && ext.freeBytes < 500 * 1024 * 1024) alerts.push({ level: "warn", code: "LOW_SPACE", message: "Moins de 500 Mo libres sur le support de sauvegarde." });
     const extAgeH = lastExternalOk ? (now - Date.parse(lastExternalOk.startedAt)) / 3_600_000 : Infinity;
-    if (ext.configured && ext.present && extAgeH > 24) alerts.push({ level: "warn", code: "EXTERNAL_STALE", message: "Aucune copie externe depuis plus de 24 h." });
+    if (!quiet && ext.configured && ext.present && extAgeH > 24) alerts.push({ level: "warn", code: "EXTERNAL_STALE", message: "Aucune copie externe depuis plus de 24 h." });
     const pendingPath = `${this.o.databasePath}.restore-pending.json`;
     const localFiles = existsSync(this.o.localDir) ? readdirSync(this.o.localDir).filter((f) => f.endsWith(ARCHIVE_EXTENSION)).length : 0;
     return {

@@ -128,7 +128,16 @@ describe("cycle de sauvegarde complet", () => {
     return recoveryKey;
   };
 
-  it("sans clé : aucune sauvegarde, alerte bloquante visible", async () => {
+  it("par défaut (D20) : sauvegardes éteintes, aucune alerte à l'écran, aucune sauvegarde automatique", async () => {
+    const st = await manager.status();
+    expect(st.settings.enabled).toBe(false);
+    expect(st.alerts).toEqual([]);
+    await manager.tick();
+    expect(manager.history(owner)).toEqual([]);
+  });
+
+  it("allumées sans clé : aucune sauvegarde, alerte bloquante visible", async () => {
+    manager.updateSettings(owner, { enabled: true });
     const r = await manager.run("manual", owner);
     expect(r.local.status).toBe("skipped");
     const st = await manager.status();
@@ -142,6 +151,7 @@ describe("cycle de sauvegarde complet", () => {
   });
 
   it("sauvegarde locale vérifiée, puis copie externe vérifiée ; disque absent = alerte, pas de fausse réussite", async () => {
+    manager.updateSettings(owner, { enabled: true });
     await configureKey();
     const r1 = await manager.run("manual", owner);
     expect(r1.local).toMatchObject({ status: "ok", verified: true });

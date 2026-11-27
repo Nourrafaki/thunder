@@ -118,8 +118,17 @@ export function Backups({ ctx }: { ctx: AppContextValue }) {
   if (!st) return <div className="card">{msg ? <div className={`alert ${msg.kind}`}>{msg.text}</div> : "Chargement…"}</div>;
 
   const danger = st.alerts.some((a) => a.level === "danger");
-  const level = danger ? "danger" : st.alerts.length ? "warn" : "ok";
-  const headline = !st.keyConfigured ? "Données non protégées" : level === "ok" ? "Données protégées" : level === "warn" ? "Protection partielle" : "Action requise";
+  const off = !st.settings.enabled;
+  const level = off ? "off" : danger ? "danger" : st.alerts.length ? "warn" : "ok";
+  const headline = off
+    ? "Sauvegardes désactivées"
+    : !st.keyConfigured
+      ? "Données non protégées"
+      : level === "ok"
+        ? "Données protégées"
+        : level === "warn"
+          ? "Protection partielle"
+          : "Action requise";
 
   const runNow = () =>
     act(async () => {
@@ -152,17 +161,27 @@ export function Backups({ ctx }: { ctx: AppContextValue }) {
       <div className={`card status-hero ${level}`}>
         <div className="row" style={{ alignItems: "flex-start" }}>
           <span className={`hero-icon ${level}`}>
-            <Icon name={level === "ok" ? "check" : "alert"} size={26} />
+            <Icon name={off ? "pause" : level === "ok" ? "check" : "alert"} size={26} />
           </span>
           <div className="grow">
             <h2 style={{ margin: 0 }}>{headline}</h2>
+            {off && (
+              <p style={{ margin: "4px 0" }}>
+                Aucune copie automatique n'est faite. En cas de panne, de vol ou de virus sur ce PC, l'historique des ventes serait perdu.
+              </p>
+            )}
             <div className="muted">
               Sur ce poste : {st.lastLocal?.status === "ok" ? ago(st.lastLocal.startedAt) : "aucune sauvegarde"} · Support externe :{" "}
               {st.external.configured ? (st.lastExternalOk ? ago(st.lastExternalOk.startedAt) : "aucune copie") : "non configuré"}
               {st.nextRunAt && st.settings.enabled ? ` · Prochaine : ${new Date(st.nextRunAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` : ""}
             </div>
           </div>
-          <button className="primary" disabled={busy || !st.keyConfigured} onClick={() => void runNow()}>
+          {off && (
+            <button className="primary" disabled={busy} onClick={() => void act(() => post("/backup/settings", { enabled: true }), "Sauvegardes activées.")}>
+              Activer les sauvegardes
+            </button>
+          )}
+          <button className={off ? "" : "primary"} disabled={busy || !st.keyConfigured} onClick={() => void runNow()}>
             {busy ? "Sauvegarde…" : "Sauvegarder maintenant"}
           </button>
         </div>
