@@ -9,7 +9,7 @@
 //
 // Sécurité (cahier des charges §7) : isolation du contexte, sandbox, Node désactivé dans l'interface,
 // pont IPC minimal, navigation et ouverture de fenêtres bloquées.
-const { app, BrowserWindow, ipcMain, net, protocol, utilityProcess, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, net, protocol, utilityProcess, dialog, screen } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const netNode = require("node:net");
@@ -190,7 +190,10 @@ function createWindow() {
     const ok = url.startsWith("app://thunder/") || (DEV_URL && url.startsWith(DEV_URL)) || url.startsWith("data:");
     if (!ok) e.preventDefault();
   });
-  mainWindow.on("closed", () => (mainWindow = null));
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+    if (customerWindow && !customerWindow.isDestroyed()) customerWindow.close();
+  });
   mainWindow.loadURL(splashHtml("Démarrage de Thunder…", "Ouverture de la base locale et du service de caisse."));
 }
 
@@ -205,6 +208,43 @@ ipcMain.handle("thunder:print-text", async (_event, text) => {
       resolve(ok ? { ok: true } : { ok: false, error: reason || "impression annulée" });
     });
   });
+});
+
+// Écran client : fenêtre plein écran sans cadre sur un second moniteur, même interface (#customer), lecture seule.
+let customerWindow = null;
+ipcMain.handle("thunder:customer-display", async (_event, req) => {
+  const action = req && req.action;
+  const displays = screen.getAllDisplays();
+  const primaryId = screen.getPrimaryDisplay().id;
+  if (action === "list") {
+    return displays.map((d, i) => ({ id: d.id, label: `Écran ${i + 1}${d.id === primaryId ? " (principal)" : ""}`, primary: d.id === primaryId, width: d.size.width, height: d.size.height }));
+  }
+  if (action === "close") {
+    if (customerWindow && !customerWindow.isDestroyed()) customerWindow.close();
+    customerWindow = null;
+    return;
+  }
+  if (action !== "open") return { ok: false, error: "action inconnue" };
+  const wanted = displays.find((d) => d.id === req.displayId) || displays.find((d) => d.id !== primaryId);
+  if (!wanted) return { ok: false, error: "Aucun second écran branché." };
+  if (customerWindow && !customerWindow.isDestroyed()) customerWindow.close();
+  const b = wanted.bounds;
+  customerWindow = new BrowserWindow({
+    x: b.x, y: b.y, width: b.width, height: b.height,
+    frame: false, fullscreen: true, focusable: false, skipTaskbar: true, show: false,
+    backgroundColor: "#0B0E12", title: "Écran client",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false,
+      webSecurity: true, spellcheck: false, additionalArguments: [`--thunder-service-url=http://127.0.0.1:${servicePort}`]
+    }
+  });
+  customerWindow.setMenu(null);
+  customerWindow.webContents.on("will-navigate", (e) => e.preventDefault());
+  customerWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  customerWindow.once("ready-to-show", () => customerWindow && customerWindow.showInactive());
+  customerWindow.on("closed", () => (customerWindow = null));
+  await customerWindow.loadURL(`${DEV_URL || "app://thunder/index.html"}#customer`);
+  return { ok: true };
 });
 
 // Redémarrage complet (après restauration d'une sauvegarde) : arrêt propre du service puis relance.

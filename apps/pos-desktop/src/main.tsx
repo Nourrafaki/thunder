@@ -17,11 +17,10 @@ import "@fontsource/ibm-plex-sans-arabic/arabic-500.css";
 import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
 import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
 import "./styles.css";
+import { CustomerDisplay } from "./screens/CustomerDisplay.tsx";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider>
-      <App />
-    </ThemeProvider>
+    <ThemeProvider>{window.location.hash === "#customer" ? <CustomerDisplay /> : <App />}</ThemeProvider>
   </StrictMode>
 );

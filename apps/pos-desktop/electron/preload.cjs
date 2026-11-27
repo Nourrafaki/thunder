@@ -9,5 +9,11 @@ contextBridge.exposeInMainWorld("thunder", {
   serviceUrl,
   platform: process.platform,
   printText: (text) => ipcRenderer.invoke("thunder:print-text", String(text).slice(0, 20000)),
-  restartApp: () => ipcRenderer.invoke("thunder:restart")
+  restartApp: () => ipcRenderer.invoke("thunder:restart"),
+  // Écran client sur un second moniteur : ouvrir, fermer, lister les moniteurs. Rien d'autre.
+  customerDisplay: {
+    open: (displayId) => ipcRenderer.invoke("thunder:customer-display", { action: "open", displayId: typeof displayId === "number" ? displayId : null }),
+    close: () => ipcRenderer.invoke("thunder:customer-display", { action: "close" }),
+    list: () => ipcRenderer.invoke("thunder:customer-display", { action: "list" })
+  }
 });

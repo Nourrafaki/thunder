@@ -16,6 +16,7 @@ import { ChangePin } from "./screens/ChangePin.tsx";
 import { time } from "./format.ts";
 import { Splash } from "./brand.tsx";
 import { preloadDrawerSound } from "./sound.ts";
+import { customerDisplaySettings, openCustomerDisplay } from "./customerChannel.ts";
 
 type Screen = "sell" | "cash" | "sales" | "reports" | "catalog" | "stock" | "settings";
 
@@ -102,6 +103,11 @@ export function App() {
   useEffect(() => {
     if (actor) void loadUserPrefs();
     if (actor) preloadDrawerSound();
+    // Écran client : ouvert automatiquement dans l'application installée si ce poste l'a activé.
+    if (actor && window.thunder?.customerDisplay) {
+      const cd = customerDisplaySettings();
+      if (cd.enabled) void openCustomerDisplay(cd.displayId);
+    }
   }, [actor, loadUserPrefs]);
 
   useEffect(() => {

@@ -9,6 +9,7 @@ import { useTheme } from "../theme.tsx";
 import { categoryColor as catColorOf, hashColor } from "../categoryColors.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { connectScale, subscribeScale, type ScaleConfig, type ScaleState } from "../scale.ts";
+import { onCustomer, publishCustomer, type CustomerMessage } from "../customerChannel.ts";
 
 /*
  * Écran de vente organisé comme les caisses tactiles courantes (type Odoo POS) :
@@ -416,7 +417,45 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cart, phase, ctx.session, computed, query, results]);
 
+  // Écran client : la caisse publie l'état (accueil + promotions, ticket en cours) ; paiement et fin de vente
+  // sont publiés par l'écran de paiement et l'écran de reçu.
+  const customerState = useMemo<CustomerMessage | null>(() => {
+    if (phase !== "order") return null;
+    if (cart.length === 0 || !computed) {
+      const now = new Date().toISOString();
+      return { type: "idle", currency: ctx.currency, promos: promos.filter((p) => promotionIsLive(p, now)).map((p) => ({ badge: promotionBadge(p), name: p.name })) };
+    }
+    return {
+      type: "order",
+      currency: ctx.currency,
+      lines: cart.map((l, i) => ({
+        label: l.label,
+        qty: fmtQty(Math.max(0, l.qtyMilli)),
+        unit: l.unit,
+        totalMinor: computed.lines[i]?.netMinor ?? 0,
+        promo: !l.discountBp && linePromos[i] ? promotionBadge(linePromos[i]!.promotion) : l.discountBp ? `−${l.discountBp / 100} %` : null
+      })),
+      totalMinor: computed.totals.totalMinor,
+      discountMinor: computed.totals.discountMinor,
+      itemCount: cart.reduce((a, l) => a + (l.qtyMilli % 1000 === 0 ? l.qtyMilli / 1000 : 1), 0),
+      lastIndex: flash.line >= 0 ? flash.line : cart.length - 1
+    };
+  }, [phase, cart, computed, promos, linePromos, flash.line, ctx.currency]);
+  const customerRef = useRef(customerState);
+  customerRef.current = customerState;
+  useEffect(() => {
+    if (customerState) publishCustomer(customerState);
+  }, [customerState]);
+  useEffect(
+    () =>
+      onCustomer((m) => {
+        if (m.type === "hello" && customerRef.current) publishCustomer(customerRef.current);
+      }),
+    []
+  );
+
   const onSaleDone = async (sale: SaleView) => {
+    publishCustomer({ type: "done", currency: ctx.currency, totalMinor: sale.totals.totalMinor, changeMinor: sale.changeMinor });
     const receipt = await getText(`/sales/${sale.id}/receipt`).catch(() => "");
     setDone({ sale, receipt });
     setPhase("receipt");
@@ -808,6 +847,9 @@ function PaymentScreen({ ctx, totalMinor, cart, onBack, onDone }: { ctx: AppCont
   const change = Math.max(0, paid - totalMinor);
   const overNonCash = change > cashPaid;
   const ready = paid >= totalMinor && !overNonCash && !busy;
+  useEffect(() => {
+    if (!busy) publishCustomer({ type: "payment", currency: ctx.currency, totalMinor, paidMinor: paid, changeMinor: change, remainingMinor: remaining });
+  }, [paid, change, remaining, totalMinor, busy, ctx.currency]);
 
   /** Toucher un moyen de paiement ajoute une ligne pour le reste à payer (souvent : compte juste). */
   const addMethod = (m: PayMethod) => {

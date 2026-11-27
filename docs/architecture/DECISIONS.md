@@ -342,3 +342,14 @@ compté, écart). Calculé à la demande depuis les ventes (rien de stocké en p
 du papier (32 / 48 colonnes), imprimé en ESC/POS ou par la boîte de dialogue Windows sans imprimante de tickets.
 Accès : droit cash.view_history (gérant, responsable, comptable) ; pas les caissiers (D19). Écran Caisse : tuile
 « Rapport X », bouton « Rapport Z » après clôture et sur chaque clôture précédente.
+
+## D30 — Écran client (2026-11-27)
+
+Second écran tourné vers le client : accueil (logo, message d accueil réglable, promotions en cours), ticket en
+cours (articles, promotions, « vous économisez », total en très grand, dernière ligne mise en avant), paiement
+(total, reçu, monnaie à rendre / reste), puis « Merci de votre visite » avec la monnaie. La caisse publie l état sur un
+BroadcastChannel (rien ne sort du poste) ; l écran client est la même interface en lecture seule (`#customer`).
+Application installée : fenêtre Electron plein écran, sans cadre, non focalisable, sur le second moniteur
+(automatique ou choisi), ouverte au démarrage si activée (Paramètres > Écran client, réglage par poste) ; pont
+preload limité à ouvrir / fermer / lister les moniteurs. Sans Electron : ouverture dans une fenêtre à part.
+N affiche jamais d autre chiffre que le ticket en cours ni le nom du caissier.
