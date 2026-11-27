@@ -14,7 +14,7 @@ import { Stock } from "./screens/Stock.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { ChangePin } from "./screens/ChangePin.tsx";
 import { time } from "./format.ts";
-import { Splash, ThunderAppIcon } from "./brand.tsx";
+import { Splash } from "./brand.tsx";
 
 type Screen = "sell" | "cash" | "sales" | "reports" | "catalog" | "stock" | "settings";
 
@@ -193,11 +193,11 @@ export function App() {
     const initials = ctx.actor.displayName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
     const roles = ctx.actor.roleCodes.map((r) => ROLE_LABELS[r] ?? r).join(", ");
     body = (
-      <div className="shell no-status with-rail">
+      <div className="shell no-status with-rail no-top">
         {/* Rail de navigation vertical : tous les écrans visibles, grands onglets tactiles empilés. */}
         <nav className="posnav rail" aria-label="Écrans">
-          <div className="rail-brand" title="Thunder">
-            <ThunderAppIcon size={40} />
+          <div className="rail-brand" title={brandName}>
+            {theme.brand.logoDataUrl ? <img src={theme.brand.logoDataUrl} alt={brandName} /> : <span className="mark">{brandName.slice(0, 1).toUpperCase()}</span>}
           </div>
           {visibleNav.map((n) => (
             <button
@@ -209,115 +209,106 @@ export function App() {
             >
               <Icon name={n.icon} size={22} strokeWidth={screen === n.key ? 2 : 1.75} />
               <span>{t(n.label)}</span>
+              {n.key === "cash" && <span className={`tab-dot ${session ? "ok" : "warn"}`} title={session ? `${t("sessionOpen")} · ${session.openedByName} · ${time(session.openedAt)}` : t("noSession")} />}
             </button>
           ))}
+          <span className="rail-spacer" />
+          {/* Alertes qui demandent une action (impression en échec, sauvegardes si elles sont allumées). */}
+          {(failedPrints > 0 || (backupSummary && backupSummary.level !== "ok") || pendingTheme) && (
+            <div className="rail-alerts">
+              {failedPrints > 0 && (
+                <button className="rail-alert danger" onClick={() => setScreen("sales")} title={`${failedPrints} ${t("printFailed").toLowerCase()}`}>
+                  <Icon name="printer" size={18} />
+                  <span>{failedPrints}</span>
+                </button>
+              )}
+              {backupSummary && backupSummary.level !== "ok" && (
+                <button
+                  className={`rail-alert ${backupSummary.level === "warn" ? "warn" : "danger"}`}
+                  onClick={() => setScreen("settings")}
+                  title={backupSummary.pendingRestore ? "Restauration prête : relancer" : (backupSummary.message ?? backupSummary.short ?? "Sauvegarde à vérifier")}
+                >
+                  <Icon name="alert" size={18} />
+                </button>
+              )}
+              {pendingTheme && <span className="rail-alert brand" title="Nouveau thème appliqué après la vente"><Icon name="palette" size={18} /></span>}
+            </div>
+          )}
+        <div ref={menuRef} className="rail-user">
+          <button className="user-chip" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} title={`${ctx.actor.displayName} · ${roles}`}>
+            <span className="avatar">{initials}</span>
+            <span className="user-name">{ctx.actor.displayName.split(/\s+/)[0]}</span>
+          </button>
+          {menuOpen && (
+            <div className="popover stack rail-popover">
+              <div className="section-title">Mes préférences</div>
+              <div>
+                <label>Affichage</label>
+                <div className="segmented">
+                  {(
+                    [
+                      ["company", "Entreprise"],
+                      ["light", "Clair"],
+                      ["dark", "Sombre"],
+                      ["system", "Système"]
+                    ] as const
+                  ).map(([v, l]) => (
+                    <button key={v} className={prefs.mode === v ? "active" : ""} onClick={() => void setPrefs({ mode: v })}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label>Taille du texte</label>
+                <div className="segmented">
+                  {([90, 100, 115, 130] as const).map((v) => (
+                    <button key={v} className={prefs.textScale === v ? "active" : ""} onClick={() => void setPrefs({ textScale: v })}>
+                      {v} %
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label>Densité</label>
+                <div className="segmented">
+                  {(
+                    [
+                      ["company", "Entreprise"],
+                      ["comfortable", "Confortable"],
+                      ["compact", "Compacte"]
+                    ] as const
+                  ).map(([v, l]) => (
+                    <button key={v} className={prefs.density === v ? "active" : ""} onClick={() => void setPrefs({ density: v })}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label>Langue</label>
+                <div className="segmented">
+                  <button className={lang === "fr" ? "active" : ""} onClick={() => setLang("fr")}>Français</button>
+                  <button className={lang === "ar" ? "active" : ""} onClick={() => setLang("ar")}>العربية</button>
+                </div>
+              </div>
+              <p className="muted small" style={{ margin: 0 }}>
+                {installation.branchName} · {installation.terminalName} · fonctionne hors ligne · {pendingSync} vente(s) à synchroniser
+              </p>
+              <p className="muted small" style={{ margin: 0 }}>Ces choix ne concernent que vous. Les couleurs et le logo restent ceux de l'entreprise.</p>
+              <button onClick={() => { setMenuOpen(false); setPinOpen(true); }}>
+                <Icon name="user" />
+                Changer mon PIN
+              </button>
+              <button onClick={() => void logout()}>
+                <Icon name="logout" />
+                {t("logout")}
+              </button>
+            </div>
+          )}
+        </div>
           <RailClock />
         </nav>
-        <header className="topbar">
-          <div className="brand">
-            {theme.brand.logoDataUrl ? (
-              <img src={theme.brand.logoDataUrl} alt="" />
-            ) : (
-              <span className="mark">{brandName.slice(0, 1).toUpperCase()}</span>
-            )}
-            <span className="name">{brandName}</span>
-          </div>
-          <span className="grow" />
-          <div className="indicators">
-            {pendingTheme && <span className="pill brand">Nouveau thème après la vente</span>}
-            {failedPrints > 0 && (
-              <button className="pill danger" onClick={() => setScreen("sales")}>
-                <Icon name="printer" size={15} /> {failedPrints} {t("printFailed").toLowerCase()}
-              </button>
-            )}
-            {backupSummary && backupSummary.level !== "ok" && (
-              <button className={`pill ${backupSummary.level === "warn" ? "warn" : "danger"}`} title={backupSummary.message ?? undefined} onClick={() => setScreen("settings")}>
-                <Icon name="alert" size={15} />
-                {backupSummary.pendingRestore ? "Restauration prête : relancer" : (backupSummary.short ?? "Sauvegarde à vérifier")}
-              </button>
-            )}
-            <button className={`pill ${session ? "ok" : "warn"}`} onClick={() => setScreen("cash")} title={session ? `${t("sessionOpen")} · ${session.openedByName} · ${time(session.openedAt)}` : t("noSession")}>
-              <span className="pill-dot" />
-              {session ? "Caisse ouverte" : "Caisse fermée"}
-            </button>
-          </div>
-          <div ref={menuRef} style={{ position: "relative" }}>
-            <button className="user-chip" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>
-              <span className="avatar">{initials}</span>
-              <span style={{ textAlign: "start", lineHeight: 1.15 }}>
-                <span style={{ display: "block" }}>{ctx.actor.displayName}</span>
-                <span className="muted small">{roles}</span>
-              </span>
-            </button>
-            {menuOpen && (
-              <div className="popover stack" style={{ top: 52, insetInlineEnd: 0 }}>
-                <div className="section-title">Mes préférences</div>
-                <div>
-                  <label>Affichage</label>
-                  <div className="segmented">
-                    {(
-                      [
-                        ["company", "Entreprise"],
-                        ["light", "Clair"],
-                        ["dark", "Sombre"],
-                        ["system", "Système"]
-                      ] as const
-                    ).map(([v, l]) => (
-                      <button key={v} className={prefs.mode === v ? "active" : ""} onClick={() => void setPrefs({ mode: v })}>
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <label>Taille du texte</label>
-                  <div className="segmented">
-                    {([90, 100, 115, 130] as const).map((v) => (
-                      <button key={v} className={prefs.textScale === v ? "active" : ""} onClick={() => void setPrefs({ textScale: v })}>
-                        {v} %
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <label>Densité</label>
-                  <div className="segmented">
-                    {(
-                      [
-                        ["company", "Entreprise"],
-                        ["comfortable", "Confortable"],
-                        ["compact", "Compacte"]
-                      ] as const
-                    ).map(([v, l]) => (
-                      <button key={v} className={prefs.density === v ? "active" : ""} onClick={() => void setPrefs({ density: v })}>
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <label>Langue</label>
-                  <div className="segmented">
-                    <button className={lang === "fr" ? "active" : ""} onClick={() => setLang("fr")}>Français</button>
-                    <button className={lang === "ar" ? "active" : ""} onClick={() => setLang("ar")}>العربية</button>
-                  </div>
-                </div>
-                <p className="muted small" style={{ margin: 0 }}>
-                  {installation.branchName} · {installation.terminalName} · fonctionne hors ligne · {pendingSync} vente(s) à synchroniser
-                </p>
-                <p className="muted small" style={{ margin: 0 }}>Ces choix ne concernent que vous. Les couleurs et le logo restent ceux de l'entreprise.</p>
-                <button onClick={() => { setMenuOpen(false); setPinOpen(true); }}>
-                  <Icon name="user" />
-                  Changer mon PIN
-                </button>
-                <button onClick={() => void logout()}>
-                  <Icon name="logout" />
-                  {t("logout")}
-                </button>
-              </div>
-            )}
-          </div>
-        </header>
         {pinOpen && <ChangePin onClose={() => setPinOpen(false)} />}
         <main style={{ minHeight: 0, overflow: "hidden" }}>
           {screen === "sell" && <Pos ctx={ctx} />}

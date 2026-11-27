@@ -685,3 +685,43 @@ h1, .paysc-big, .ototal-grand, .rcsc-change strong, .pay-display, .rcsc-main h1,
 .topbar .brand .mark { width: 36px; height: 36px; }
 .topbar .brand .name { font-size: 1.05em; font-weight: 600; }
 @media (max-width: 1100px) { .topbar .brand img { max-width: 110px; } }
+
+/* ---- Sans barre du haut : tout est dans le rail ------------------------- */
+.shell.with-rail.no-top { grid-template-rows: minmax(0, 1fr); }
+.shell.with-rail.no-top > .rail { grid-row: 1; }
+.shell.with-rail.no-top > main { grid-column: 2; grid-row: 1; }
+.shell .rail { padding-top: 8px; }
+.rail-brand { height: auto; margin: 0 0 6px; padding: 4px 0 10px; }
+.rail-brand img { display: block; max-width: 80px; max-height: 56px; width: auto; height: auto; object-fit: contain; border-radius: 6px; }
+.rail-brand .mark { width: 48px; height: 48px; }
+.shell .rail button { flex: 1 1 0; max-height: 96px; position: relative; }
+.rail-spacer { flex: 1 1 auto; min-height: 4px; }
+.rail-foot { margin-top: 0; }
+.tab-dot { position: absolute; top: 9px; inset-inline-end: 16px; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface); }
+.tab-dot.ok { background: var(--ok); }
+.tab-dot.warn { background: var(--warn); }
+.shell .rail button.active .tab-dot { box-shadow: 0 0 0 2px var(--text); }
+.rail-alerts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px 0; }
+.shell .rail .rail-alert { flex: 0 0 auto; width: 40px; min-height: 40px; max-height: none; padding: 0; gap: 0; border-radius: 10px; font-size: 0.72em; font-weight: 700; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; }
+.shell .rail .rail-alert.danger { background: var(--danger-bg); color: var(--danger); }
+.shell .rail .rail-alert.warn { background: var(--warn-bg); color: var(--warn); }
+.rail-alert.brand { background: var(--primary-soft); color: var(--primary-ink); }
+.rail-user { position: relative; display: flex; justify-content: center; padding-top: 8px; border-top: 1px solid var(--hairline); }
+.shell .rail .rail-user .user-chip { flex: none; max-height: none; flex-direction: column; gap: 4px; width: 100%; min-height: 64px; padding: 6px 2px; border: 0; border-radius: 12px; background: transparent; color: var(--text); }
+.rail-user .avatar { width: 36px; height: 36px; }
+.rail-user .user-name { font-size: 0.8em; font-weight: 600; max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popover.rail-popover { position: fixed; top: auto; bottom: 12px; inset-inline-start: 104px; inset-inline-end: auto; max-height: calc(100vh - 24px); overflow: auto; z-index: 60; }
+@media (max-height: 640px) { .rail-brand img { max-height: 40px; } .rail-user .user-chip { min-height: 52px; } .rail-user .avatar { width: 30px; height: 30px; } }
+/* Le rail tient toujours sans défiler : sur écran bas, onglets plus courts et horloge masquée. */
+.shell .rail { scrollbar-width: none; }
+.shell .rail::-webkit-scrollbar { display: none; }
+.shell .rail button { min-height: 52px; }
+@media (max-height: 720px) {
+  .rail-foot { display: none; }
+  .shell .rail { gap: 2px; padding-top: 6px; }
+  .shell .rail button { min-height: 50px; padding: 4px 2px; gap: 2px; }
+  .rail-brand { padding: 2px 0 6px; margin-bottom: 4px; }
+  .rail-brand img { max-height: 36px; }
+  .rail-user { padding-top: 4px; }
+  .shell .rail .rail-user .user-chip { min-height: 48px; padding: 2px; }
+}
