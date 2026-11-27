@@ -1003,3 +1003,29 @@ button.stockx-kpi-btn { flex-direction: column; align-items: flex-start; justify
 .oline-ctrl button.danger-soft { color: var(--danger); }
 .opos-order-head button.danger { min-height: 40px; animation: bump 200ms var(--ease-enter); }
 @media (max-height: 760px) { .oline-ctrl button { min-height: 42px; } .opos-products .opos-cats button { min-height: 44px; } }
+
+/* ---- Tickets ---------------------------------------------------------------- */
+.tickx-period { flex: none; }
+.tickx-period button { min-height: calc(var(--control-h) + 2px); padding: 0 16px; }
+.tickx-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tickx-day { text-transform: none; font-weight: 600; color: var(--text); background: var(--bg); }
+.tickx-row { width: 100%; display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 66px; padding: 8px 16px; border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0; background: transparent; text-align: start; font-weight: 400; }
+.tickx-row.selected { background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.tickx-row.ret { box-shadow: inset 3px 0 0 var(--warn); }
+.tickx-row.ret.selected { box-shadow: inset 3px 0 0 var(--warn); }
+.tickx-time { font-family: var(--font-display); font-weight: 600; font-size: 1.05em; font-variant-numeric: tabular-nums; color: var(--muted); }
+.tickx-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tickx-num { display: flex; gap: 8px; align-items: center; font-weight: 600; flex-wrap: wrap; }
+.tickx-total { font-family: var(--font-display); font-weight: 600; font-size: 1.12em; font-variant-numeric: tabular-nums; }
+.tickx-total.neg { color: var(--warn); }
+@media (hover: hover) and (pointer: fine) { .tickx-row:hover:not(.selected) { background: color-mix(in srgb, var(--surface) 94%, var(--text)); } }
+.tickx-return { min-height: 56px; font-weight: 600; gap: 10px; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+.tickx-paper .receipt { box-shadow: 0 1px 0 var(--hairline), 0 10px 24px -14px rgb(0 0 0 / 0.35); max-height: 46vh; }
+.tickx-retline { display: flex; align-items: center; gap: 10px; padding: 10px 8px; border-bottom: 1px solid var(--hairline); border-radius: 8px; flex-wrap: wrap; }
+.tickx-retline.on { background: var(--warn-bg); }
+.tickx-stepper { display: inline-grid; grid-template-columns: 48px 56px 48px; align-items: center; gap: 4px; }
+.tickx-stepper button { min-height: 48px; padding: 0; font-size: 1.3em; font-weight: 600; }
+.tickx-stepper span { text-align: center; font-family: var(--font-display); font-weight: 600; font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.tickx-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.tickx-methods button { min-height: 52px; justify-content: flex-start; gap: 10px; font-weight: 500; }
+.tickx-methods button.active { background: var(--text); color: var(--surface); border-color: transparent; }

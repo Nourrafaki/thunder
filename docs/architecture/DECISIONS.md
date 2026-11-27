@@ -291,3 +291,12 @@ Catégories sur une seule ligne à faire glisser (boutons 48 px, fondu sur le bo
 sur « Favoris » s il y en a ; pastille « ×n » sur les tuiles déjà dans le ticket ; sous la ligne sélectionnée, gros
 boutons − / + / % Remise / Retirer (le pavé reste pour les quantités précises) ; « Vider » demande une confirmation
 (3 s).
+
+## D25 — Tickets tactiles (2026-11-27)
+
+Période en un toucher (aujourd hui, 7 jours, 30 jours), recherche par numéro, totaux de la période (tickets, total
+vendu, retours), filtres (Tous, Ventes, Retours, Impression en échec), liste groupée par jour (heure, numéro, caissier,
+nombre d articles, moyens de paiement, total ; retours en orange). Ticket affiché comme sur papier avec Imprimer /
+Réimprimer. Retour guidé : quantités au − / + bornées au retournable, « Tout retourner », motif et moyen de
+remboursement en un toucher (moyen d origine par défaut), montant estimé ; le moteur calcule le montant exact,
+remet le stock et refuse un retour au-delà du vendu.
