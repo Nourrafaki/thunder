@@ -191,3 +191,14 @@ Le gérant a créé le logo et l'animation d'ouverture dans un outil de design (
 - Couleurs : Orage `#0E1116` pour les actions du thème Thunder ; Éclair `#FFC400` réservé au logo et à l'animation ;
   accent du thème en or lisible `#946200` (le jaune vif échoue au contraste de texte, que le moteur de thème contrôle).
 - Animation d'ouverture jouée une fois par lancement, passable d'un toucher, coupée si Windows réduit les animations.
+
+## D19 — Rapports réservés à la direction (2026-11-27)
+
+Demande du gérant : le personnel ne doit voir aucun rapport.
+
+- Rôles **Caissier** et **Responsable** : plus de `reports.own` ni `reports.team` (préréglages, et migration 8 pour les
+  bases existantes). **Propriétaire** et **Comptable** gardent l'accès.
+- Refus côté moteur (403 « droit requis : reports… »), pas seulement un onglet masqué. L'onglet Rapports apparaît dès
+  qu'un des droits `reports.own` / `reports.team` / `reports.all` est présent (le comptable le voit).
+- Non concerné : l'écran Caisse montre au caissier les chiffres de sa session (attendu en espèces) ; l'option
+  « clôture à l'aveugle » permet de les masquer.

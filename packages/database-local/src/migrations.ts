@@ -421,5 +421,16 @@ CREATE TABLE backup_run (
 ) STRICT;
 CREATE INDEX idx_backup_run_time ON backup_run(tenant_id, started_at);
 `
+  },
+  {
+    version: 8,
+    name: "rapports réservés à la direction",
+    // Décision du gérant (2026-11-27) : le personnel (caissiers, responsables) ne voit plus aucun rapport.
+    // Seuls le propriétaire et le comptable gardent l'accès.
+    sql: `
+DELETE FROM role_permission
+WHERE permission IN ('reports.own', 'reports.team')
+  AND role_id IN (SELECT id FROM role WHERE code IN ('cashier', 'branch_manager'));
+`
   }
 ];

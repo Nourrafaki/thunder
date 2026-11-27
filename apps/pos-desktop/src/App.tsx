@@ -179,16 +179,17 @@ export function App() {
   } else if (!ctx) {
     body = <Login installation={installation} onLogin={setActor} />;
   } else {
-    const nav: { key: Screen; label: Key; icon: IconName; perm?: string; hint: string }[] = [
+    const nav: { key: Screen; label: Key; icon: IconName; perm?: string | string[]; hint: string }[] = [
       { key: "sell", label: "sell", icon: "cart", perm: "sale.create", hint: "Encaisser une commande" },
       { key: "cash", label: "cash", icon: "cash", hint: "Ouverture, mouvements, clôture" },
       { key: "sales", label: "sales", icon: "receipt", hint: "Tickets, réimpression, retours" },
-      { key: "reports", label: "reports", icon: "chart", perm: "reports.own", hint: "Chiffre du jour, employés" },
+      { key: "reports", label: "reports", icon: "chart", perm: ["reports.own", "reports.team", "reports.all"], hint: "Chiffre du jour, employés" },
       { key: "catalog", label: "catalog", icon: "box", perm: "catalog.view", hint: "Articles, prix, catégories" },
       { key: "stock", label: "stock", icon: "layers", perm: "stock.view", hint: "Niveaux et ajustements" },
       { key: "settings", label: "settings", icon: "settings", hint: "Utilisateurs, apparence, imprimante" }
     ];
-    const visibleNav = nav.filter((n) => !n.perm || ctx.can(n.perm));
+    // Un onglet n'apparaît que si l'utilisateur a au moins un des droits demandés (le moteur revérifie de toute façon).
+    const visibleNav = nav.filter((n) => !n.perm || (Array.isArray(n.perm) ? n.perm.some((p) => ctx.can(p)) : ctx.can(n.perm)));
     const initials = ctx.actor.displayName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
     const roles = ctx.actor.roleCodes.map((r) => ROLE_LABELS[r] ?? r).join(", ");
     body = (

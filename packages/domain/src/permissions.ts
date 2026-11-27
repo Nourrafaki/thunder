@@ -52,7 +52,7 @@ export const ROLE_PRESETS: Record<string, RolePreset> = {
       "sale.create", "sale.discount.line", "sale.discount.ticket", "sale.return", "sale.void", "sale.reprint",
       "cash.open", "cash.close", "cash.movement", "cash.view_history",
       "catalog.view", "catalog.edit", "catalog.import", "catalog.view_cost",
-      "stock.view", "stock.adjust", "reports.own", "reports.team", "settings.receipt", "settings.theme", "backup.run"
+      "stock.view", "stock.adjust", "settings.receipt", "settings.theme", "backup.run"
     ],
     maxLineDiscountBp: 5_000,
     maxTicketDiscountBp: 3_000
@@ -61,7 +61,7 @@ export const ROLE_PRESETS: Record<string, RolePreset> = {
     name: "Caissier",
     permissions: [
       "sale.create", "sale.discount.line", "sale.reprint",
-      "cash.open", "cash.close", "cash.movement", "catalog.view", "reports.own"
+      "cash.open", "cash.close", "cash.movement", "catalog.view"
     ],
     maxLineDiscountBp: 1_000,
     maxTicketDiscountBp: 0

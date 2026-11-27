@@ -224,10 +224,8 @@ describe("retours et montants par employé", () => {
     expect(report.companyNetCollectionsMinor).toBe(15000);
     expect(report.companyRevenueInclTaxMinor).toBe(15000);
 
-    // un caissier ne voit que ses propres résultats
-    const own = engine.reports.employeeAmounts(cashier, report);
-    expect(own.revenue.every((r) => r.employeeId === cashier.employeeId)).toBe(true);
-    expect(own.collections.every((c) => c.cashierUserId === cashier.userId)).toBe(true);
+    // le personnel ne voit aucun rapport (décision du gérant, D19) : refus par le moteur, pas seulement l'écran
+    expect(() => engine.reports.employeeAmounts(cashier, report)).toThrow(/reports.own/);
 
     // la caisse reflète le remboursement en espèces
     const session = engine.cash.current(cashier)!;
@@ -273,7 +271,7 @@ describe("retours et montants par employé", () => {
     expect(s.netRevenueMinor).toBe(3400);
     expect(s.byMethod).toEqual([{ method: "card_terminal", netMinor: 2000 }, { method: "cash", netMinor: 1400 }]);
     expect(s.topProducts[0]?.productId).toBe(coffee);
-    expect(() => engine.reports.summary(cashier, s)).toThrow(/reports.team/);
+    expect(() => engine.reports.summary(cashier, s)).toThrow(/droit requis : reports/);
   });
 });
 
