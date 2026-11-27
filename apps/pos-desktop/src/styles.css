@@ -674,3 +674,14 @@ h1, .paysc-big, .ototal-grand, .rcsc-change strong, .pay-display, .rcsc-main h1,
 .rail-status { display: inline-flex; align-items: center; gap: 3px; margin-top: 6px; font-size: 0.72em; color: var(--ok); }
 @media (max-height: 640px) { .rail-brand { padding: 2px 0 6px; } .rail-brand .mark { width: 40px; height: 40px; } .rail-status, .rail-date { display: none; } }
 .rail-foot { margin-top: auto; } .shell .rail button { max-height: 104px; }
+
+/* Haut recadré : la barre et le haut du rail font exactement la même hauteur, leurs filets sont alignés. */
+:root { --topbar-h: 64px; }
+.shell.with-rail > .topbar { height: var(--topbar-h); min-height: 0; padding-block: 0; box-sizing: border-box; }
+.shell .rail { padding-top: 0; }
+.rail-brand { height: var(--topbar-h); box-sizing: border-box; flex: none; margin: 0 -8px 6px; padding: 0; display: grid; place-items: center; border-bottom: 1px solid var(--hairline); }
+.topbar .brand { gap: 12px; min-width: 0; }
+.topbar .brand img { height: 40px; width: auto; max-width: 160px; object-fit: contain; border-radius: 6px; }
+.topbar .brand .mark { width: 36px; height: 36px; }
+.topbar .brand .name { font-size: 1.05em; font-weight: 600; }
+@media (max-width: 1100px) { .topbar .brand img { max-width: 110px; } }

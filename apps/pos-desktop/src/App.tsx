@@ -14,7 +14,7 @@ import { Stock } from "./screens/Stock.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { ChangePin } from "./screens/ChangePin.tsx";
 import { time } from "./format.ts";
-import { Splash } from "./brand.tsx";
+import { Splash, ThunderAppIcon } from "./brand.tsx";
 
 type Screen = "sell" | "cash" | "sales" | "reports" | "catalog" | "stock" | "settings";
 
@@ -196,8 +196,8 @@ export function App() {
       <div className="shell no-status with-rail">
         {/* Rail de navigation vertical : tous les écrans visibles, grands onglets tactiles empilés. */}
         <nav className="posnav rail" aria-label="Écrans">
-          <div className="rail-brand" title={brandName}>
-            {theme.brand.logoDataUrl ? <img src={theme.brand.logoDataUrl} alt={brandName} /> : <span className="mark">{brandName.slice(0, 1).toUpperCase()}</span>}
+          <div className="rail-brand" title="Thunder">
+            <ThunderAppIcon size={40} />
           </div>
           {visibleNav.map((n) => (
             <button
@@ -215,6 +215,11 @@ export function App() {
         </nav>
         <header className="topbar">
           <div className="brand">
+            {theme.brand.logoDataUrl ? (
+              <img src={theme.brand.logoDataUrl} alt="" />
+            ) : (
+              <span className="mark">{brandName.slice(0, 1).toUpperCase()}</span>
+            )}
             <span className="name">{brandName}</span>
           </div>
           <span className="grow" />
