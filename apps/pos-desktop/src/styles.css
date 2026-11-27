@@ -976,3 +976,30 @@ button.stockx-kpi-btn { flex-direction: column; align-items: flex-start; justify
 .stockx-preview.neg strong { color: var(--danger); }
 .stockx-quickitem { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 12px; border-radius: var(--radius); background: var(--primary-soft); }
 @media (max-width: 1180px) { .stockx-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .stockx-quick { grid-column: 1 / -1; } .stockx-row { grid-template-columns: minmax(0, 1fr) 110px 120px; } .stockx-gauge { display: none; } }
+
+/* ---- Vente : structure tactile ------------------------------------------- */
+/* Catégories sur une seule ligne, qu'on fait glisser du doigt ; fondu sur les bords pour montrer qu'il y a une suite. */
+.opos-products .opos-cats { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 2px 2px 4px; margin: 0 -2px; scroll-snap-type: x proximity; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+.opos-products .opos-cats::-webkit-scrollbar { display: none; }
+.opos-products .opos-cats button { min-height: 48px; padding: 0 18px; font-size: 1em; scroll-snap-align: start; }
+.opos-search .search { min-height: 52px; }
+
+/* Tuiles : la quantité déjà dans le ticket. */
+.ptile-incart { position: absolute; top: 8px; inset-inline-end: 8px; min-width: 30px; height: 26px; padding: 0 8px; border-radius: 999px; display: grid; place-items: center; background: var(--primary); color: var(--primary-text); font-weight: 700; font-size: 0.82em; font-variant-numeric: tabular-nums; z-index: 1; animation: bump 240ms var(--ease-enter); }
+.ptile:has(.ptile-incart) { border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+.ptile:has(.ptile-incart)::before { display: none; }
+.ptile-name { padding-inline-end: 34px; }
+
+/* Ticket : la ligne sélectionnée porte ses commandes tactiles. */
+.oline-wrap { border-bottom: 1px solid var(--hairline); }
+.oline-wrap .oline { border-bottom: 0; }
+.oline-wrap.selected { background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--accent); }
+[dir="rtl"] .oline-wrap.selected { box-shadow: inset -3px 0 0 var(--accent); }
+.oline-wrap.selected .oline { background: transparent; box-shadow: none; }
+.oline-ctrl { display: grid; grid-template-columns: 56px 56px 1fr 1fr; gap: 6px; padding: 0 12px 10px 16px; animation: drop-in 160ms var(--ease); }
+.oline-ctrl button { min-height: 48px; padding: 0 8px; font-size: 1.35em; font-weight: 600; background: var(--surface); }
+.oline-ctrl button.txt { font-size: 0.92em; font-weight: 500; gap: 6px; }
+.oline-ctrl button.txt.on { background: var(--text); color: var(--surface); border-color: transparent; }
+.oline-ctrl button.danger-soft { color: var(--danger); }
+.opos-order-head button.danger { min-height: 40px; animation: bump 200ms var(--ease-enter); }
+@media (max-height: 760px) { .oline-ctrl button { min-height: 42px; } .opos-products .opos-cats button { min-height: 44px; } }

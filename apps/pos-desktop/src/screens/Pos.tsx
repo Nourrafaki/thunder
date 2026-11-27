@@ -131,6 +131,35 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
     void loadHeld();
   }, [loadCatalog, loadHeld]);
 
+  // Écran tactile : on démarre sur les Favoris s'il y en a (plus rapide que de parcourir tout le catalogue).
+  const startedOnFav = useRef(false);
+  useEffect(() => {
+    if (startedOnFav.current || products.length === 0) return;
+    startedOnFav.current = true;
+    if (products.some((p) => p.isFavorite)) setCategoryState("fav");
+  }, [products]);
+
+  // Quantité déjà dans le ticket, affichée sur les tuiles.
+  const inCart = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of cart) m.set(l.productId, (m.get(l.productId) ?? 0) + Math.max(0, l.qtyMilli));
+    return m;
+  }, [cart]);
+
+  // « Vider » demande une confirmation (évite d'effacer une commande d'un toucher accidentel).
+  const [confirmClear, setConfirmClear] = useState(false);
+  useEffect(() => {
+    if (!confirmClear) return;
+    const id = setTimeout(() => setConfirmClear(false), 3000);
+    return () => clearTimeout(id);
+  }, [confirmClear]);
+
+  /** +1 / −1 sur la ligne sélectionnée (boutons tactiles sous la ligne). */
+  const bump = (idx: number, delta: number) => {
+    setBuffer(null);
+    setCart((c) => c.map((l, i) => (i === idx ? { ...l, qtyMilli: Math.max(1000, Math.round(l.qtyMilli / 1000) * 1000 + delta * 1000) } : l)));
+  };
+
   const categoryColor = useMemo(() => new Map(categories.map((c) => [c.id, catColorOf(c)])), [categories]);
   const hasFavorites = products.some((p) => p.isFavorite);
 
@@ -431,6 +460,7 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             const out = p.trackStock && p.stockMilli !== null && p.stockMilli <= 0;
             return (
               <button key={flash.product === p.id ? `${p.id}-${flash.tick}` : p.id} className={`ptile${flash.product === p.id ? " added" : ""}`} onClick={() => addProduct(p)} style={{ "--cat": color } as React.CSSProperties} title={p.name}>
+                {inCart.get(p.id) ? <span className="ptile-incart">×{fmtQty(inCart.get(p.id)!)}</span> : null}
                 <span className="ptile-name">{p.name}</span>
                 <span className="ptile-foot">
                   <span className="ptile-price">{money(p.priceMinor, ctx.currency)}</span>
@@ -471,7 +501,12 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
               En attente <span className="count">{held.length}</span>
             </button>
           )}
-          {cart.length > 0 && <button className="ghost" onClick={() => { setCart([]); selectLine(null); }}>{t("clear")}</button>}
+          {cart.length > 0 &&
+            (confirmClear ? (
+              <button className="danger" onClick={() => { setCart([]); selectLine(null); setConfirmClear(false); }}>Vider la commande ?</button>
+            ) : (
+              <button className="ghost" onClick={() => setConfirmClear(true)}>{t("clear")}</button>
+            ))}
         </div>
         <div className="olines">
           {cart.length === 0 && (
@@ -484,7 +519,8 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
             const cl = computed?.lines[idx];
             const editing = selected === idx && buffer !== null;
             return (
-              <button key={flash.line === idx ? `${idx}-${flash.tick}` : idx} className={`oline${selected === idx ? " selected" : ""}${l.qtyMilli <= 0 ? " zero" : ""}${flash.line === idx ? " fresh" : ""}`} onClick={() => selectLine(idx)}>
+              <div key={flash.line === idx ? `${idx}-${flash.tick}` : idx} className={`oline-wrap${selected === idx ? " selected" : ""}`}>
+              <button className={`oline${selected === idx ? " selected" : ""}${l.qtyMilli <= 0 ? " zero" : ""}${flash.line === idx ? " fresh" : ""}`} onClick={() => selectLine(idx)}>
                 <span className="oline-name">
                   <span className={`oline-qty${editing && padMode === "qty" ? " editing" : ""}`}>{editing && padMode === "qty" ? buffer || "0" : fmtQty(l.qtyMilli)}</span>
                   {l.label}
@@ -499,6 +535,21 @@ export function Pos({ ctx }: { ctx: AppContextValue }) {
                   )}
                 </span>
               </button>
+              {selected === idx && (
+                <div className="oline-ctrl">
+                  <button onClick={() => bump(idx, -1)} disabled={l.qtyMilli <= 1000} aria-label="Un de moins">−</button>
+                  <button onClick={() => bump(idx, 1)} aria-label="Un de plus">+</button>
+                  {ctx.actor.maxLineDiscountBp > 0 && (
+                    <button className={`txt${padMode === "discount" ? " on" : ""}`} onClick={() => switchMode(padMode === "discount" ? "qty" : "discount")}>
+                      % Remise
+                    </button>
+                  )}
+                  <button className="txt danger-soft" onClick={() => removeLine(idx)}>
+                    <Icon name="trash" size={18} /> Retirer
+                  </button>
+                </div>
+              )}
+              </div>
             );
           })}
         </div>

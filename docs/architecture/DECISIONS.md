@@ -284,3 +284,10 @@ stock actuel, quatre actions (Réception +, Perte −, Inventaire = quantité co
 quantité au pavé, motifs en un toucher, aperçu « avant → après », historique en clair (Vente, Réception, Perte...).
 « Inventaire rapide » : scanner ou nom, quantité comptée, Entrée ; l écart est enregistré comme mouvement
 « inventaire », un compte juste n enregistre rien. Toujours des mouvements tracés par le moteur.
+
+### D16 quater — Vente plus tactile (2026-11-27)
+
+Catégories sur une seule ligne à faire glisser (boutons 48 px, fondu sur le bord) au lieu de 2-3 lignes ; démarrage
+sur « Favoris » s il y en a ; pastille « ×n » sur les tuiles déjà dans le ticket ; sous la ligne sélectionnée, gros
+boutons − / + / % Remise / Retirer (le pavé reste pour les quantités précises) ; « Vider » demande une confirmation
+(3 s).
