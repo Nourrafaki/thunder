@@ -193,7 +193,7 @@ export function App() {
     const initials = ctx.actor.displayName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
     const roles = ctx.actor.roleCodes.map((r) => ROLE_LABELS[r] ?? r).join(", ");
     body = (
-      <div className="shell no-status with-rail no-top">
+      <div className={`shell no-status with-rail no-top navstyle-${theme.layout.railStyle ?? "light"} tiles-${theme.layout.tileStyle ?? "outline"}`}>
         {/* Rail de navigation vertical : tous les écrans visibles, grands onglets tactiles empilés. */}
         <nav className="posnav rail" aria-label="Écrans">
           <div className="rail-brand" title={brandName}>

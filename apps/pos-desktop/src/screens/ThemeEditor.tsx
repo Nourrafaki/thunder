@@ -36,10 +36,10 @@ const COLORS: { color: string; label: string }[] = [
 ];
 
 const PRESET_INFO: Record<PresetKey, { hint: string; icon: IconName }> = {
-  thunder: { hint: "Sobre, noir et blanc", icon: "monitor" },
-  retail: { hint: "Commerce, épicerie", icon: "cart" },
-  restaurant: { hint: "Grandes touches, chaleureux", icon: "receipt" },
-  salon: { hint: "Salon, institut", icon: "star" }
+  thunder: { hint: "Barre sombre, sobre", icon: "monitor" },
+  retail: { hint: "Compact, beaucoup d'articles", icon: "cart" },
+  restaurant: { hint: "Grandes touches, barre colorée", icon: "receipt" },
+  salon: { hint: "Doux et arrondi", icon: "star" }
 };
 
 /**
@@ -206,13 +206,29 @@ export function ThemeEditor({ ctx }: { ctx: AppContextValue }) {
               const p = THEME_PRESETS[k];
               return (
                 <button key={k} className={`style-card${body.preset === k ? " active" : ""}`} onClick={() => applyPreset(k)} aria-pressed={body.preset === k}>
-                  <MiniPos primary={p.colors.primary} accent={p.colors.accent} warm={p.colors.neutral === "warm"} />
+                  <MiniPos body={p} />
                   <span className="style-name">{p.name}</span>
                   <span className="style-hint">{PRESET_INFO[k].hint}</span>
                   {body.preset === k && <span className="style-check"><Icon name="check" size={16} strokeWidth={2.5} /></span>}
                 </button>
               );
             })}
+          </div>
+          <div className="field">
+            <label>Barre de gauche</label>
+            <div className="choice-row">
+              <Choice label="Claire" on={(body.layout.railStyle ?? "light") === "light"} onClick={() => setLayout({ railStyle: "light" })} />
+              <Choice label="Sombre" on={body.layout.railStyle === "dark"} onClick={() => setLayout({ railStyle: "dark" })} />
+              <Choice label="Couleur" sub="couleur principale" on={body.layout.railStyle === "brand"} onClick={() => setLayout({ railStyle: "brand" })} />
+            </div>
+          </div>
+          <div className="field">
+            <label>Articles</label>
+            <div className="choice-row">
+              <Choice label="Contour" on={(body.layout.tileStyle ?? "outline") === "outline"} onClick={() => setLayout({ tileStyle: "outline" })} />
+              <Choice label="Teintés" sub="couleur de la catégorie" on={body.layout.tileStyle === "tinted"} onClick={() => setLayout({ tileStyle: "tinted" })} />
+              <Choice label="Bandeau" sub="bande de couleur" on={body.layout.tileStyle === "banner"} onClick={() => setLayout({ tileStyle: "banner" })} />
+            </div>
           </div>
         </Step>
 
@@ -387,27 +403,42 @@ function Choice({ label, sub, icon, on, onClick }: { label: string; sub?: string
   );
 }
 
-/** Vignette d'un style : barre latérale, tuiles, bouton de paiement. */
-function MiniPos({ primary, accent, warm }: { primary: string; accent: string; warm: boolean }) {
-  const bg = warm ? "#f3efe9" : "#eef1f5";
+/** Vignette d'un style : barre de gauche, tuiles, ticket et bouton de paiement, avec la forme des boutons. */
+function MiniPos({ body }: { body: ThemeBody }) {
+  const { primary } = body.colors;
+  const bg = body.colors.neutral === "warm" ? "#f3efe9" : body.colors.neutral === "cool" ? "#eef1f5" : "#f1f1f2";
+  const rail = body.layout.railStyle ?? "light";
+  const railBg = rail === "dark" ? "#0e1116" : rail === "brand" ? primary : "#ffffff";
+  const railItem = rail === "light" ? "rgb(0 0 0 / 0.12)" : "rgb(255 255 255 / 0.28)";
+  const railActive = rail === "light" ? primary : "#ffffff";
+  const tile = body.layout.tileStyle ?? "outline";
+  const r = { square: 2, rounded: 4, pill: 7 }[body.shape.buttons];
+  const cats = ["#0d9488", "#2563eb", "#d97706", "#db2777", "#0d9488", "#2563eb"];
+  const n = body.layout.tileSize === "small" ? 6 : 4;
   return (
     <span className="mini-pos" style={{ background: bg }} aria-hidden>
-      <span className="mini-rail">
-        <span style={{ background: primary }} />
-        <span />
-        <span />
+      <span className="mini-rail" style={{ background: railBg }}>
+        <span style={{ background: railActive, borderRadius: r }} />
+        <span style={{ background: railItem, borderRadius: r }} />
+        <span style={{ background: railItem, borderRadius: r }} />
+        <span style={{ background: railItem, borderRadius: r }} />
       </span>
-      <span className="mini-tiles">
-        {[0, 1, 2, 3].map((i) => (
-          <span key={i}>
-            <i style={{ background: accent }} />
-          </span>
+      <span className="mini-tiles" style={{ gridTemplateColumns: n === 6 ? "1fr 1fr 1fr" : "1fr 1fr" }}>
+        {cats.slice(0, n).map((c, i) => (
+          <span
+            key={i}
+            style={{
+              borderRadius: r,
+              background: tile === "tinted" ? `color-mix(in srgb, ${c} 22%, #fff)` : "#fff",
+              borderTop: tile === "banner" ? `3px solid ${c}` : undefined
+            }}
+          />
         ))}
       </span>
-      <span className="mini-ticket">
+      <span className="mini-ticket" style={{ borderRadius: r }}>
         <span />
         <span />
-        <span className="mini-pay" style={{ background: primary }} />
+        <span className="mini-pay" style={{ background: primary, borderRadius: r }} />
       </span>
     </span>
   );
@@ -533,7 +564,7 @@ function MockPos({ body, currency }: { body: ThemeBody; currency: string }) {
   const name = body.brand.displayName || "Mon commerce";
   const cats = ["#0d9488", "#2563eb", "#d97706", "#db2777"];
   return (
-    <div className="shell no-status with-rail no-top" style={{ background: "var(--bg)", color: "var(--text)", height: "100%" }}>
+    <div className={`shell no-status with-rail no-top navstyle-${body.layout.railStyle ?? "light"} tiles-${body.layout.tileStyle ?? "outline"}`} style={{ background: "var(--bg)", color: "var(--text)", height: "100%" }}>
       <nav className="posnav rail">
         <div className="rail-brand">{body.brand.logoDataUrl ? <img src={body.brand.logoDataUrl} alt="" /> : <span className="mark">{name.slice(0, 1).toUpperCase()}</span>}</div>
         {nav.map(([l, i], idx) => (

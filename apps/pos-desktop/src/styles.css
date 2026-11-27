@@ -786,3 +786,40 @@ details.more[open] summary::after { transform: rotate(90deg); }
 .apply-bar { display: grid; grid-template-columns: auto 1fr; gap: 8px; }
 .apply-bar .primary { min-height: 56px; font-size: 1.08em; }
 @media (max-width: 1100px) { .appearance { grid-template-columns: 1fr; } .appearance-preview { position: static; } }
+
+/* ---- Styles de barre de gauche (thème : layout.railStyle) ----------------- */
+.shell {
+  --rail-bg: var(--surface); --rail-fg: var(--text); --rail-muted: var(--muted); --rail-line: var(--hairline);
+  --rail-active-bg: var(--text); --rail-active-fg: var(--surface); --rail-hover: color-mix(in srgb, var(--surface) 90%, var(--text));
+}
+.shell.navstyle-dark {
+  --rail-bg: #0e1116; --rail-fg: #ffffff; --rail-muted: rgb(255 255 255 / 0.62); --rail-line: rgb(255 255 255 / 0.1);
+  --rail-active-bg: #ffffff; --rail-active-fg: #0e1116; --rail-hover: rgb(255 255 255 / 0.08);
+}
+[data-mode="dark"] .shell.navstyle-dark { --rail-bg: #050608; }
+.shell.navstyle-brand {
+  --rail-bg: var(--primary); --rail-fg: var(--primary-text); --rail-muted: color-mix(in srgb, var(--primary-text) 72%, transparent);
+  --rail-line: color-mix(in srgb, var(--primary-text) 18%, transparent);
+  --rail-active-bg: var(--primary-text); --rail-active-fg: var(--primary); --rail-hover: color-mix(in srgb, var(--primary-text) 12%, transparent);
+}
+.shell .rail { background: var(--rail-bg); border-inline-end-color: var(--rail-line); color: var(--rail-fg); }
+.shell .rail > button { color: var(--rail-muted); }
+.shell .rail > button.active, .shell .rail > button.active:hover:not(:disabled) { background: var(--rail-active-bg); color: var(--rail-active-fg); }
+@media (hover: hover) and (pointer: fine) { .shell .rail > button:hover:not(:disabled):not(.active) { background: var(--rail-hover); color: var(--rail-fg); } }
+@media (hover: none) { .shell .rail > button:hover:not(:disabled):not(.active) { background: transparent; } }
+.shell .rail .rail-brand, .shell .rail .rail-user, .shell .rail .rail-foot { border-color: var(--rail-line); }
+.shell .rail .rail-user .user-chip { color: var(--rail-fg); }
+.shell .rail .rail-user .avatar { background: color-mix(in srgb, var(--rail-fg) 14%, transparent); color: var(--rail-fg); }
+.shell .rail .rail-date { color: var(--rail-muted); }
+.shell .rail .tab-dot { box-shadow: 0 0 0 2px var(--rail-bg); }
+.shell .rail > button.active .tab-dot { box-shadow: 0 0 0 2px var(--rail-active-bg); }
+.shell .rail .rail-brand .mark { background: var(--rail-active-bg); color: var(--rail-active-fg); }
+
+/* ---- Styles de tuiles d'articles (thème : layout.tileStyle) --------------- */
+.tiles-tinted .ptile { background: color-mix(in srgb, var(--cat) 14%, var(--surface)); border-color: color-mix(in srgb, var(--cat) 22%, transparent); }
+.tiles-tinted .ptile::before { display: none; }
+.tiles-tinted .ptile-price { color: color-mix(in srgb, var(--cat) 55%, var(--text)); }
+[data-mode="dark"] .tiles-tinted .ptile { background: color-mix(in srgb, var(--cat) 20%, var(--surface)); }
+.tiles-banner .ptile { border-top: 6px solid var(--cat); padding-top: 12px; }
+.tiles-banner .ptile::before { display: none; }
+.mini-rail { border-radius: 4px; padding: 3px; }

@@ -50,7 +50,10 @@ export const themeBodySchema = z.object({
     touchSize: z.enum(["standard", "large"]),
     tileSize: z.enum(["small", "medium", "large"]),
     cartSide: z.enum(["right", "left"]),
-    showStockOnTiles: z.boolean()
+    showStockOnTiles: z.boolean(),
+    // Ajoutés le 2026-11-27 : absents des thèmes plus anciens, qui gardent l'aspect d'avant (barre claire, contours).
+    railStyle: z.enum(["light", "dark", "brand"]).default("light"),
+    tileStyle: z.enum(["outline", "tinted", "banner"]).default("outline")
   }),
   defaultMode: z.enum(["light", "dark", "system"])
 }) satisfies z.ZodType<ThemeBody, unknown>;

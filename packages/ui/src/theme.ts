@@ -44,6 +44,10 @@ export interface ThemeBody {
     tileSize: TileSize;
     cartSide: "right" | "left";
     showStockOnTiles: boolean;
+    /** Barre de navigation de gauche : claire, sombre (encre) ou de la couleur principale. */
+    railStyle?: RailStyle;
+    /** Tuiles d'articles : contour fin, fond teinté par catégorie, ou bandeau de couleur. */
+    tileStyle?: TileStyle;
   };
   defaultMode: ColorMode;
 }
@@ -304,10 +308,13 @@ export function cssVariables(t: ModeTokens, sizes: SizeTokens, textScale = 100):
   };
 }
 
+export type RailStyle = "light" | "dark" | "brand";
+export type TileStyle = "outline" | "tinted" | "banner";
+
 const base = (over: Partial<ThemeBody> & Pick<ThemeBody, "name" | "preset" | "colors">): ThemeBody => ({
   brand: { displayName: "", logoDataUrl: null },
   shape: { buttons: "rounded" },
-  layout: { density: "comfortable", touchSize: "standard", tileSize: "medium", cartSide: "right", showStockOnTiles: true },
+  layout: { density: "comfortable", touchSize: "standard", tileSize: "medium", cartSide: "right", showStockOnTiles: true, railStyle: "dark", tileStyle: "outline" },
   defaultMode: "light",
   ...over
 });
@@ -321,20 +328,21 @@ export const THEME_PRESETS: Record<"thunder" | "retail" | "restaurant" | "salon"
     name: "Commerce",
     preset: "retail",
     colors: { primary: "#047857", accent: "#1d4ed8", neutral: "cool" },
-    layout: { density: "compact", touchSize: "standard", tileSize: "small", cartSide: "right", showStockOnTiles: true }
+    layout: { density: "compact", touchSize: "standard", tileSize: "small", cartSide: "right", showStockOnTiles: true, railStyle: "light", tileStyle: "banner" },
+    shape: { buttons: "square" }
   }),
   restaurant: base({
     name: "Restaurant",
     preset: "restaurant",
     colors: { primary: "#b4441c", accent: "#15803d", neutral: "warm" },
-    layout: { density: "comfortable", touchSize: "large", tileSize: "large", cartSide: "right", showStockOnTiles: false },
+    layout: { density: "comfortable", touchSize: "large", tileSize: "large", cartSide: "right", showStockOnTiles: false, railStyle: "brand", tileStyle: "tinted" },
     shape: { buttons: "pill" }
   }),
   salon: base({
     name: "Salon",
     preset: "salon",
     colors: { primary: "#be185d", accent: "#0f766e", neutral: "neutral" },
-    layout: { density: "comfortable", touchSize: "standard", tileSize: "medium", cartSide: "right", showStockOnTiles: false },
+    layout: { density: "comfortable", touchSize: "standard", tileSize: "medium", cartSide: "right", showStockOnTiles: false, railStyle: "brand", tileStyle: "outline" },
     shape: { buttons: "pill" }
   })
 };

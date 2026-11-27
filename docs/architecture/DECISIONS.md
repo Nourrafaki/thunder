@@ -222,3 +222,12 @@ et des articles), un aperçu fidèle de la caisse actuelle (rail, articles, tick
 seul bouton « Appliquer »** (enregistre et active la version ; « Annuler les modifications » revient à l'apparence en
 service). Réglages fins, lisibilité détaillée et historique (« Remettre » une version) sont repliés. Le moteur de thème
 bloque toujours une combinaison illisible.
+
+### D21 bis — Styles vraiment différents
+
+Retour du gérant : changer de style changeait trop peu. Deux réglages visibles sont ajoutés au thème (`layout.railStyle` :
+barre de gauche claire / sombre / couleur ; `layout.tileStyle` : articles en contour / teintés par catégorie / bandeau),
+réglables sous les cartes de style. Chaque modèle a son caractère : Thunder = barre sombre, contours, arrondi ;
+Commerce = barre claire, bandeaux, carré, compact ; Restaurant = barre couleur, tuiles teintées, grandes touches, pilule ;
+Salon = barre couleur framboise, contours, pilule. Les thèmes déjà enregistrés gardent leur aspect (valeurs par défaut
+« claire » et « contour »).
