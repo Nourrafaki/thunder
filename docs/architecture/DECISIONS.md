@@ -213,3 +213,12 @@ dans Thunder mais est **désactivée par défaut**.
   support externe »).
 - Paramètres > Sauvegardes affiche « Sauvegardes désactivées », le risque en une phrase et le bouton « Activer les
   sauvegardes » ; « Sauvegarder maintenant » et la restauration restent disponibles.
+
+## D21 — Apparence simplifiée (2026-11-27)
+
+Paramètres > Apparence refait pour être facile : quatre étapes numérotées (logo et nom, style en cartes illustrées,
+couleur principale en pastilles nommées sans violet + « Autre… », affichage clair/sombre/Windows avec taille des boutons
+et des articles), un aperçu fidèle de la caisse actuelle (rail, articles, ticket, pavé) en clair ou en sombre, et **un
+seul bouton « Appliquer »** (enregistre et active la version ; « Annuler les modifications » revient à l'apparence en
+service). Réglages fins, lisibilité détaillée et historique (« Remettre » une version) sont repliés. Le moteur de thème
+bloque toujours une combinaison illisible.
